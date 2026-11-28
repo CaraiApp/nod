@@ -7,6 +7,7 @@ import { initializeFocusVisibility } from './lib/focus';
 import { configureAnalytics } from './lib/analytics-client';
 import { claimAccess, sessionStore } from './lib/session';
 import { recordFeedbackError } from './lib/feedback-errors';
+import { startInterfaceTranslation } from './i18n/overlay';
 import './components/dialog.css';
 import './components/workspace-command.css';
 import './styles.css';
@@ -66,6 +67,7 @@ import './components/action-menu.css';
 import './components/tooltip.css';
 
 initializeTheme();
+startInterfaceTranslation();
 initializeFocusVisibility();
 window.addEventListener('error', (event) =>
   recordFeedbackError('error', event.error ?? event.message),

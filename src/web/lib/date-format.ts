@@ -6,6 +6,7 @@ import {
   localeRegion,
   timeZoneRegion,
 } from '../../shared/date-locale';
+import { interfaceLocale } from '../i18n/overlay';
 
 export interface DateFormat {
   locale: string;
@@ -67,7 +68,7 @@ export function regionLocale(region: string) {
 }
 
 function savedFormattingLocale(saved: string | null | undefined) {
-  return formattingLocale(localeRegion(saved) ?? browserRegion());
+  return interfaceLocale(formattingLocale(localeRegion(saved) ?? browserRegion()));
 }
 
 function validTimeZone(value: string | null | undefined) {
