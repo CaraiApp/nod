@@ -166,7 +166,9 @@ The server must be a source checkout of your fork on its `main` branch.
 
 The workflow skips forks that have no `DEPLOY_HOST`. The key cannot open a shell or forward ports. The script refuses anything other than a commit on `origin/main` that is newer than the installed one, and it refuses a checkout with local changes.
 
-A failed build leaves the running version in place. The workflow doesn't make a backup, so schedule backups separately. Database migrations run when the new version starts, so roll back by restoring a backup, not by deploying an older commit.
+Before each update, the script runs `backup.sh` and keeps one backup in a `latest` folder inside `nod-backups`, next to the checkout. Nod stops while the backup is copied. If the backup fails, the script refuses the update and leaves the previous backup in place. This backup contains secrets and stays on the server, so copy it elsewhere to survive losing the server.
+
+A failed build leaves the running version in place. Database migrations run when the new version starts, so roll back by restoring the backup, not by deploying an older commit.
 
 ## Rotate access
 
