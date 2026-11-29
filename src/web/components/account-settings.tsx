@@ -23,6 +23,7 @@ import {
 } from './ui';
 import { DataSharing } from './data-sharing';
 import { LocalFilesSettings } from './local-files-settings';
+import { AccessLink } from './access-link';
 import { ComputerUseSettings } from './computer-use-settings';
 import { ModelSettings } from './models';
 import { VoiceSettings } from './voice-settings';
@@ -541,6 +542,7 @@ export function AccountSettings({
                         </p>
                       </section>
                     )}
+                    <AccessLink />
                     <LocalFilesSettings />
                     {desktopRuntimeAvailable() && (
                       <section className="account-region">

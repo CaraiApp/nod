@@ -160,6 +160,10 @@ export function registerLocalAccess(
       return reply.code(403).send({ error: 'Cross-site requests are not permitted.' });
   });
   if (!desktop)
+    app.get('/api/access/link', async (request) => ({
+      link: `${origin?.origin ?? `http://${request.headers.host}`}/#access=${access.key}`,
+    }));
+  if (!desktop)
     app.post('/api/access', { bodyLimit: 4096 }, async (request, reply) => {
       if (!matches((request.body as { key?: unknown } | undefined)?.key))
         return reply.code(401).send({ error: 'This link is no longer valid.' });
