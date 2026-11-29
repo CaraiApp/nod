@@ -148,6 +148,26 @@ The images build from the checked-out source. Pin a release or commit so you can
 
 Database migrations run when Nod starts. Don't point an older application version at an already upgraded database. To roll back, restore the pre-update backup into a fresh installation using its recorded revision.
 
+## Update a source installation on every push
+
+In your own fork, the **Deploy server** workflow can update a source installation each time `main` changes. It sends the pushed commit hash to the server over SSH. The server runs `deploy.sh`, which moves the checkout forward to that commit, rebuilds and restarts the stack.
+
+The server must be a source checkout of your fork on its `main` branch.
+
+1. On the server, create a key that can only run the deploy command. Add `--https` after `deploy.sh` if you use the HTTPS profile.
+
+   ```sh title="Server"
+   ssh-keygen -t ed25519 -N '' -C nod-deploy -f ~/.ssh/nod-deploy
+   printf 'restrict,command="sh %s/nod/deployment/self-host/deploy.sh" %s\n' "$HOME" "$(cat ~/.ssh/nod-deploy.pub)" >> ~/.ssh/authorized_keys
+   ```
+
+2. In your fork's Actions settings, save the contents of `~/.ssh/nod-deploy` as the secret `DEPLOY_SSH_KEY`. Then delete that private key file from the server.
+3. Add three Actions variables: `DEPLOY_HOST` with the server address, `DEPLOY_USER` with the SSH user, and `DEPLOY_KNOWN_HOSTS` with the output of `ssh-keyscan <server address>` checked against the server's own host keys.
+
+The workflow skips forks that have no `DEPLOY_HOST`. The key cannot open a shell or forward ports. The script refuses anything other than a commit on `origin/main` that is newer than the installed one, and it refuses a checkout with local changes.
+
+A failed build leaves the running version in place. The workflow doesn't make a backup, so schedule backups separately. Database migrations run when the new version starts, so roll back by restoring a backup, not by deploying an older commit.
+
 ## Rotate access
 
 Generate a replacement token on the server:

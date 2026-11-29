@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+{
+  case "${1:-}" in '') [ "$#" -eq 0 ] ;; --https) [ "$#" -eq 1 ] ;; *) echo 'Usage: sh deploy.sh [--https]' >&2; exit 1 ;; esac
+  revision=${SSH_ORIGINAL_COMMAND:-}
+  [ "${#revision}" -eq 40 ] || { echo 'Deploy refused: the request must be one full commit hash.' >&2; exit 1; }
+  case "$revision" in *[!a-f0-9]*) echo 'Deploy refused: the request must be one full commit hash.' >&2; exit 1 ;; esac
+  cd "$(dirname "$0")"
+  [ -f .env ] || { echo 'Deploy refused: this installation has no .env. Run setup.sh first.' >&2; exit 1; }
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo 'Deploy refused: the server checkout has local changes.' >&2; exit 1; }
+  git fetch --quiet origin main
+  git merge-base --is-ancestor "$revision" origin/main || { echo "Deploy refused: $revision is not on origin/main." >&2; exit 1; }
+  git merge-base --is-ancestor HEAD "$revision" || { echo "Deploy refused: $revision is older than the installed revision $(git rev-parse HEAD)." >&2; exit 1; }
+  git merge --quiet --ff-only "$revision"
+  if [ "${1:-}" = --https ]; then
+    docker compose --profile https up -d --build --wait --wait-timeout 300
+  else
+    docker compose up -d --build --wait --wait-timeout 300
+  fi
+  printf 'Deployed source revision: %s\n' "$revision"
+  exit 0
+}
