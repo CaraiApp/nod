@@ -37,6 +37,7 @@ import {
 } from './owner-instructions.ts';
 
 const queue = 'scheduled-task';
+const catchUpDelayMs = 60_000;
 const lateAfterMs = 10 * 60_000;
 const skippedCountLimit = 100;
 const runTurn = `JOIN LATERAL (
@@ -117,6 +118,7 @@ export interface ScheduleDependencies {
   watchable?(connectionIds: string[], client?: PoolClient): Promise<boolean>;
   watchState?(connectionIds: string[]): Promise<string | null>;
   modelPaused?(model: ModelSelection | null): boolean;
+  sourcePause?(): Date | undefined;
   recentTurnUsage?(
     turnId?: string,
     projectAtApiRates?: boolean,
@@ -156,6 +158,7 @@ interface ScheduleJob {
   scheduleId: string;
   revision: number;
   scheduledFor: string;
+  catchUp?: string;
 }
 
 interface ScheduleProvenance {
@@ -308,9 +311,8 @@ export function createSchedules(dependencies: ScheduleDependencies) {
     return fires;
   }
 
-  function lateNote(schedule: ScheduleRow, due: Date, started: Date, skipped: number) {
-    if (started.getTime() - due.getTime() <= lateAfterMs) return '';
-    const format = new Intl.DateTimeFormat('en-GB', {
+  function runTime(schedule: ScheduleRow) {
+    return new Intl.DateTimeFormat('en-GB', {
       timeZone: schedule.timeZone,
       weekday: 'short',
       day: 'numeric',
@@ -321,6 +323,11 @@ export function createSchedules(dependencies: ScheduleDependencies) {
       hourCycle: 'h23',
       timeZoneName: 'short',
     });
+  }
+
+  function lateNote(schedule: ScheduleRow, due: Date, started: Date, skipped: number) {
+    if (started.getTime() - due.getTime() <= lateAfterMs) return '';
+    const format = runTime(schedule);
     const gap = skipped
       ? ` ${skipped >= skippedCountLimit ? `${skippedCountLimit} or more` : skipped} later ${skipped === 1 ? 'run was' : 'runs were'} skipped.`
       : '';
@@ -430,6 +437,139 @@ export function createSchedules(dependencies: ScheduleDependencies) {
     return { turnId };
   }
 
+  async function queueCatchUp(client: PoolClient, row: ScheduleRow, data: ScheduleJob, due: Date) {
+    const jobId = await scheduler.send(queue, data, {
+      startAfter: due,
+      retryLimit: 5,
+      retryDelay: 15,
+      retryBackoff: true,
+      expireInSeconds: 60,
+      db: { executeSql: (sql, values) => client.query(sql, values) },
+    });
+    if (!jobId) throw new Error(`The catch-up run for schedule ${row.id} could not be queued.`);
+  }
+
+  async function sourcesUnavailable(turnId: string, until: Date) {
+    await transaction(async (client) => {
+      const run = (
+        await client.query<{
+          id: string;
+          scheduleId: string;
+          revision: number;
+          scheduledFor: Date;
+        }>(
+          `SELECT r.id,r.schedule_id AS "scheduleId",r.schedule_revision AS revision,r.scheduled_for AS "scheduledFor"
+           FROM schedule_runs r JOIN turns u ON u.owner_id=r.owner_id AND u.id=$2
+             AND (u.id=r.turn_id OR u.session_id=r.turn_id)
+           WHERE r.owner_id=$1 AND r.catch_up IS NULL FOR UPDATE OF r`,
+          [ownerId, turnId],
+        )
+      ).rows[0];
+      if (!run) return;
+      const row = (
+        await client.query<ScheduleRow>(
+          `SELECT ${columns} FROM schedules WHERE id=$1 AND owner_id=$2 FOR UPDATE`,
+          [run.scheduleId, ownerId],
+        )
+      ).rows[0];
+      const due = new Date(Math.max(until.getTime(), now().getTime()) + catchUpDelayMs);
+      if (
+        !row?.enabled ||
+        row.kind !== 'recurring' ||
+        row.revision !== run.revision ||
+        !row.nextRun ||
+        due >= row.nextRun
+      )
+        return;
+      await queueCatchUp(
+        client,
+        row,
+        {
+          scheduleId: row.id,
+          revision: row.revision,
+          scheduledFor: run.scheduledFor.toISOString(),
+          catchUp: run.id,
+        },
+        due,
+      );
+      await client.query('UPDATE schedule_runs SET catch_up=$3 WHERE id=$1 AND owner_id=$2', [
+        run.id,
+        ownerId,
+        JSON.stringify({ queued: due.toISOString() }),
+      ]);
+    });
+  }
+
+  async function catchUp(job: Job<ScheduleJob>) {
+    const started = await transaction(async (client) => {
+      const row = (
+        await client.query<ScheduleRow>(
+          `SELECT ${columns} FROM schedules WHERE id=$1 AND owner_id=$2 FOR UPDATE`,
+          [job.data.scheduleId, ownerId],
+        )
+      ).rows[0];
+      const run = (
+        await client.query<{
+          scheduledFor: Date;
+          open: boolean;
+          stopped: boolean;
+          acted: boolean;
+        }>(
+          `SELECT r.scheduled_for AS "scheduledFor",
+             EXISTS(SELECT 1 FROM turns u WHERE u.owner_id=r.owner_id
+               AND (u.id=r.turn_id OR u.session_id=r.turn_id) AND u.status IN ('queued','running')) AS open,
+             EXISTS(SELECT 1 FROM turns u WHERE u.owner_id=r.owner_id
+               AND (u.id=r.turn_id OR u.session_id=r.turn_id) AND u.status='cancelled') AS stopped,
+             EXISTS(SELECT 1 FROM app_actions a JOIN turns u ON u.id=a.turn_id AND u.owner_id=a.owner_id
+               WHERE a.owner_id=r.owner_id AND (u.id=r.turn_id OR u.session_id=r.turn_id)) AS acted
+           FROM schedule_runs r
+           WHERE r.id=$1 AND r.owner_id=$2 AND r.schedule_id=$3 AND r.catch_up ? 'queued'
+             AND NOT EXISTS(SELECT 1 FROM schedule_runs c WHERE c.owner_id=r.owner_id AND c.catch_up->>'of'=r.id::text)`,
+          [job.data.catchUp, ownerId, job.data.scheduleId],
+        )
+      ).rows[0];
+      const current = now();
+      if (
+        !run ||
+        run.acted ||
+        run.stopped ||
+        !row?.enabled ||
+        row.kind !== 'recurring' ||
+        row.revision !== job.data.revision ||
+        !row.nextRun ||
+        row.nextRun <= current ||
+        dependencies.modelPaused?.(row.model)
+      )
+        return false;
+      const pause = dependencies.sourcePause?.();
+      const wait =
+        pause && pause > current
+          ? new Date(pause.getTime() + catchUpDelayMs)
+          : run.open
+            ? new Date(current.getTime() + catchUpDelayMs)
+            : null;
+      if (wait) {
+        if (wait < row.nextRun) await queueCatchUp(client, row, job.data, wait);
+        return false;
+      }
+      if (await activeRun(client, row.id)) return false;
+      await startRun(
+        client,
+        row,
+        job.id,
+        run.scheduledFor,
+        `\nThis run catches up the one due at ${runTime(row).format(run.scheduledFor)}. That run did nothing because the connection service for connected apps was unavailable. Cover what that run should have covered. If a source still cannot be read, say so; this catch-up is not repeated.`,
+      );
+      await client.query('UPDATE schedule_runs SET catch_up=$3 WHERE job_id=$1 AND owner_id=$2', [
+        job.id,
+        ownerId,
+        JSON.stringify({ of: job.data.catchUp }),
+      ]);
+      return true;
+    });
+    if (started) refresh();
+  }
+
   async function runNow(id: string, raw: unknown) {
     z.uuid().parse(id);
     const input = z
@@ -526,6 +666,7 @@ export function createSchedules(dependencies: ScheduleDependencies) {
 
   async function dispatch(job: Job<ScheduleJob>) {
     job.signal.throwIfAborted();
+    if (job.data.catchUp) return catchUp(job);
     const watched = (
       await pool.query<Pick<ScheduleRow, 'watch' | 'kind'>>(
         'SELECT watch,kind FROM schedules WHERE id=$1 AND owner_id=$2 AND enabled AND job_id=$3 AND revision=$4 AND next_run_at=$5',
@@ -657,6 +798,7 @@ export function createSchedules(dependencies: ScheduleDependencies) {
       ALTER TABLE schedule_runs ALTER COLUMN notice_shown SET DEFAULT false;
       ALTER TABLE schedule_runs ADD COLUMN IF NOT EXISTS baseline_observation jsonb,
         ADD COLUMN IF NOT EXISTS observation jsonb, ADD COLUMN IF NOT EXISTS observed_at timestamptz;
+      ALTER TABLE schedule_runs ADD COLUMN IF NOT EXISTS catch_up jsonb;
       CREATE INDEX IF NOT EXISTS schedule_runs_owner_time ON schedule_runs(owner_id,created_at DESC,id DESC);
       CREATE INDEX IF NOT EXISTS schedule_runs_schedule ON schedule_runs(owner_id,schedule_id,created_at DESC,id DESC);
       CREATE INDEX IF NOT EXISTS schedule_runs_turn ON schedule_runs(owner_id,turn_id);
@@ -1422,5 +1564,6 @@ export function createSchedules(dependencies: ScheduleDependencies) {
     validateUpdate,
     prepareChange,
     recordObservation,
+    sourcesUnavailable,
   };
 }

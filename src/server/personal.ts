@@ -420,6 +420,7 @@ export function createPersonalService(dependencies: PersonalDependencies) {
     recall,
     validateReview,
     prepareScheduleChange: schedules.prepareChange,
+    scheduleSourcesUnavailable: schedules.sourcesUnavailable,
     reviewMemory,
     memoryView,
     registerRoutes,

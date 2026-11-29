@@ -131,6 +131,14 @@ If a run comes due while the assistant is stopped, it runs once when Nod is runn
 
 You see the same in chat. The first message of a late run, or of a run after skipped ones, starts with a run track: when the run was due, the runs Nod skipped while it was off or the computer was asleep, and when it ran. A recurring schedule also skips its timed runs while automatic requests to its model are paused after failed requests; those show on the track of its next run, with that reason. A run that fails at the model shows the track with why it failed, a **Run now** button and, when the model request found no network, the error code. In the desktop app's local assistant, that failure also links to [running Nod on a server](/deploy/self-host/) so schedules keep running while the computer sleeps. The track is written by Nod, not by the model.
 
+### Catch up after a connection outage
+
+A run of a recurring schedule can find the connection service for your connected apps unavailable. If that run did nothing in your apps and you didn't stop it, Nod starts one catch-up run about a minute after the service accepts requests again.
+
+The catch-up run uses the saved instruction and is told which run it replaces. It shows in **History** with the original due time. It isn't repeated: if the service fails again, Nod says so and waits for the next scheduled run.
+
+Nod skips the catch-up when you paused or changed the schedule, when the next scheduled run comes first, or while automatic requests to the schedule's model are paused.
+
 ## Related resources
 
 - [Track tasks](/use/tasks/)

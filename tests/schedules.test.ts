@@ -56,6 +56,7 @@ test(
     const watched = new Map<string, string>();
     let watchPolls = 0;
     let modelPaused = false;
+    let sourcePause: Date | undefined;
     const clearedBrowsers: string[] = [];
     const personal = createPersonalService({
       pool: db.pool,
@@ -68,6 +69,7 @@ test(
         return ids.every((id) => watched.has(id)) ? ids.map((id) => watched.get(id)).join() : null;
       },
       modelPaused: () => modelPaused,
+      sourcePause: () => sourcePause,
       enqueueTurn: async (...args) => {
         assert.ok(args[1]?.client);
         const id = await thread.enqueueTurn(...args);
@@ -1843,6 +1845,98 @@ test(
           assert.equal(await fire(), 2);
           await request('DELETE', `/api/schedules/${schedule.id}`);
           clock = before;
+        },
+      );
+      await t.test(
+        'a run that could not reach connected apps is caught up once, and never after it acted or was stopped',
+        async () => {
+          const before = clock;
+          const waiting = async (runId: string) =>
+            (
+              await db.pool.query<{ id: string; data: Data & { catchUp: string }; due: Date }>(
+                `SELECT id,data,start_after AS due FROM ${bossSchema}.job
+                 WHERE name='scheduled-task' AND state='created' AND data->>'catchUp'=$1 ORDER BY start_after`,
+                [runId],
+              )
+            ).rows.map((job) => ({ ...job, signal: new AbortController().signal }));
+          const refused = async (outcome: 'succeeded' | 'cancelled', acted = false) => {
+            const schedule = await create({ cron: '0 * * * *' });
+            const job = await jobFor(schedule.id);
+            clock = new Date(job.data.scheduledFor);
+            await deliver([job]);
+            const [run] = await runs(schedule.id);
+            await personal.scheduleSourcesUnavailable(
+              run!.turnId,
+              new Date(clock.getTime() + 60_000),
+            );
+            await personal.scheduleSourcesUnavailable(
+              run!.turnId,
+              new Date(clock.getTime() + 90_000),
+            );
+            const queued = await waiting(run!.id);
+            assert.equal(queued.length, 1);
+            assert.equal(queued[0]!.due.getTime(), clock.getTime() + 120_000);
+            if (acted)
+              await db.pool.query(
+                "INSERT INTO app_actions(owner_id,turn_id,action) VALUES($1,$2,'FIXTURE_SEND')",
+                [ownerId, run!.turnId],
+              );
+            return { schedule, run: run!, job: queued[0]! };
+          };
+          const finish = (turnId: string, status: string) =>
+            db.pool.query('UPDATE turns SET status=$2 WHERE id=$1', [turnId, status]);
+          try {
+            const { schedule, run, job } = await refused('succeeded');
+            clock = new Date(job.due);
+            await deliver([job as unknown as Job<Data>]);
+            assert.equal((await runs(schedule.id)).length, 1);
+            const [afterTurn] = await waiting(run.id).then((jobs) => jobs.slice(-1));
+            assert.equal(afterTurn!.due.getTime(), clock.getTime() + 60_000);
+            await finish(run.turnId, 'succeeded');
+            sourcePause = new Date(clock.getTime() + 20 * 60_000);
+            clock = new Date(afterTurn!.due);
+            await deliver([afterTurn as unknown as Job<Data>]);
+            assert.equal((await runs(schedule.id)).length, 1);
+            const [afterPause] = await waiting(run.id).then((jobs) => jobs.slice(-1));
+            assert.equal(afterPause!.due.getTime(), sourcePause.getTime() + 60_000);
+            clock = new Date(afterPause!.due);
+            sourcePause = undefined;
+            await deliver([afterPause as unknown as Job<Data>]);
+            const caught = (await runs(schedule.id)).filter((item) => item.id !== run.id);
+            assert.equal(caught.length, 1);
+            assert.equal(caught[0]!.scheduledFor, run.scheduledFor);
+            assert.match(
+              (
+                await db.pool.query<{ text: string }>(
+                  'SELECT prompt AS text FROM turns WHERE id=$1',
+                  [caught[0]!.turnId],
+                )
+              ).rows[0]!.text,
+              /catches up the one due at/,
+            );
+            await personal.scheduleSourcesUnavailable(caught[0]!.turnId, clock);
+            assert.equal((await waiting(caught[0]!.id)).length, 0);
+            await finish(caught[0]!.turnId, 'succeeded');
+            await deliver([afterPause as unknown as Job<Data>]);
+            assert.equal((await runs(schedule.id)).length, 2);
+            await request('DELETE', `/api/schedules/${schedule.id}`);
+
+            for (const [outcome, acted] of [
+              ['succeeded', true],
+              ['cancelled', false],
+            ] as const) {
+              const blocked = await refused(outcome, acted);
+              await finish(blocked.run.turnId, outcome);
+              clock = new Date(blocked.job.due);
+              await deliver([blocked.job as unknown as Job<Data>]);
+              assert.equal((await runs(blocked.schedule.id)).length, 1);
+              assert.equal((await waiting(blocked.run.id)).length, 1);
+              await request('DELETE', `/api/schedules/${blocked.schedule.id}`);
+            }
+          } finally {
+            sourcePause = undefined;
+            clock = before;
+          }
         },
       );
       await t.test('renaming a schedule keeps the skips recorded for its next run', async () => {

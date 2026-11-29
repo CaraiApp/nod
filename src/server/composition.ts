@@ -1196,6 +1196,10 @@ async function initializeApplication(
             adapters.models!.paused({ kind: 'schedule', schedule: model }),
         }
       : {}),
+    sourcePause: () => {
+      const wait = adapters.integrations.connectionBackoff?.();
+      return wait ? new Date(wait.until) : undefined;
+    },
     watchable: (connectionIds, client) => integrations.watchable(connectionIds, client),
     watchState: async (connectionIds) => integrations.watchState(connectionIds),
   });
@@ -1449,6 +1453,7 @@ async function initializeApplication(
     readWorkspaceFile: (turn, path, maxBytes) =>
       workspace.readArtifact(turn.threadId, path, maxBytes, 'attachment'),
     resumeConnection: resumeAfterConnection,
+    sourcesUnavailable: (turnId, until) => personal.scheduleSourcesUnavailable(turnId, until),
     writingStyle: {
       ...writingStyle,
       learn: (...args) =>

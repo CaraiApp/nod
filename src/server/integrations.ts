@@ -154,6 +154,7 @@ type IntegrationOptions = {
   lockActivity?(client: PoolClient): Promise<void>;
   removeActivity?(connectionId: string, client: PoolClient): Promise<void>;
   resumeConnection?(turnId: string, service: Slug): Promise<boolean>;
+  sourcesUnavailable?(turnId: string, until: Date): Promise<unknown>;
   writingStyle?: {
     enabled(): Promise<boolean>;
     ready(): boolean;
@@ -2917,7 +2918,16 @@ export async function createIntegrations(pool: Pool, options: IntegrationOptions
     watchable,
     watchState,
     assertOffered,
-    execute,
+    execute: (async (ownerId, action, args, turn, ...rest) => {
+      try {
+        return await execute(ownerId, action, args, turn, ...rest);
+      } catch (error) {
+        const wait = provider.connectionBackoff?.();
+        if (turn && wait && (action === 'SEARCH_TOOLS' || notRunMarker.safeParse(error).success))
+          await options.sourcesUnavailable?.(turn.turnId, new Date(wait.until)).catch(() => {});
+        throw error;
+      }
+    }) as typeof execute,
     executeApproved,
     serviceWait,
     prepare,
