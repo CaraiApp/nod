@@ -518,6 +518,7 @@
     "Dismiss notification": "Descartar notificación",
     "Image copied": "Imagen copiada",
     "Saved to Downloads": "Guardado en Descargas",
+    "The file is ready. Tap download again to save it.": "El archivo está listo. Pulsa descargar otra vez para guardarlo.",
     "Add to message": "Añadir al mensaje",
     "Copy image": "Copiar imagen",
     "Save to Downloads": "Guardar en Descargas",
@@ -1927,6 +1928,7 @@
     "Revealed a saved card value": "Mostró un dato de tarjeta guardado"
   },
   "templates": {
+    "The file could not be downloaded. HTTP {0}.": "No se pudo descargar el archivo. HTTP {0}.",
     "{0} selected": "{0} seleccionados",
     "Reconnect {0} to {1}": "Reconectar {0} a {1}",
     "Reconnect {0}": "Reconectar {0}",
