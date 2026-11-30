@@ -82,11 +82,18 @@ export function useChatUnread(ownerId: string, state: AppState | null) {
   }, [scope, attempt, persist]);
   useEffect(() => {
     const retry = () => setAttempt((value) => value + 1);
-    window.addEventListener('focus', retry);
+    const back = () => {
+      if (document.visibilityState !== 'visible') return;
+      setRead(null);
+      retry();
+    };
+    window.addEventListener('focus', back);
     window.addEventListener('online', retry);
+    document.addEventListener('visibilitychange', back);
     return () => {
-      window.removeEventListener('focus', retry);
+      window.removeEventListener('focus', back);
       window.removeEventListener('online', retry);
+      document.removeEventListener('visibilitychange', back);
     };
   }, []);
   const cursor = read?.scope === scope ? read.cursor : null;

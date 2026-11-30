@@ -916,6 +916,54 @@ test(
       let firstUserTurnId = '';
       const firstClientMessageId = randomUUID();
 
+      await t.test(
+        'the read position is shared, only moves forward and stays with its owner',
+        async () => {
+          const first = '00000000-0000-4000-8000-0000000000a1';
+          const second = '00000000-0000-4000-8000-0000000000a2';
+          const later = { createdAt: '2026-10-26T12:00:00.000Z', messageIds: [first] };
+          const read = async () =>
+            (await request('GET', `/api/chat-read?threadId=${threadId}`)).json().cursor;
+          assert.equal(await read(), null);
+          assert.equal(
+            (await request('PUT', '/api/chat-read', { threadId, cursor: later })).statusCode,
+            200,
+          );
+          await request('PUT', '/api/chat-read', {
+            threadId,
+            cursor: { createdAt: '2026-10-26T11:00:00.000Z', messageIds: [second] },
+          });
+          assert.deepEqual(await read(), later);
+          await request('PUT', '/api/chat-read', {
+            threadId,
+            cursor: { createdAt: later.createdAt, messageIds: [second] },
+          });
+          assert.deepEqual(await read(), {
+            createdAt: later.createdAt,
+            messageIds: [first, second],
+          });
+          const foreign = randomUUID();
+          await db.pool.query('INSERT INTO threads(id,owner_id,archived_at) VALUES($1,$2,now())', [
+            foreign,
+            'synthetic-other-owner',
+          ]);
+          assert.equal(
+            (await request('GET', `/api/chat-read?threadId=${foreign}`)).statusCode,
+            404,
+          );
+          assert.equal(
+            (await request('PUT', '/api/chat-read', { threadId: foreign, cursor: later }))
+              .statusCode,
+            404,
+          );
+          assert.equal(
+            (await db.pool.query('SELECT chat_read FROM threads WHERE id=$1', [foreign])).rows[0]
+              .chat_read,
+            null,
+          );
+        },
+      );
+
       await t.test('web message limits apply after access and only to text and audio', async () => {
         const isolated = await createApp();
         const textAttempt = () =>

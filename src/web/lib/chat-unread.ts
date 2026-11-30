@@ -1,4 +1,5 @@
 import type { Message, MessageHistoryPage } from '../../shared/contracts';
+import { api } from './api';
 import { desktopChatReadCursor, saveDesktopChatReadCursor } from './desktop';
 
 export type ChatReadCursor = { createdAt: string; messageIds: string[] };
@@ -131,15 +132,34 @@ function chatReadStorageKey(ownerId: string, threadId: string) {
   return `nod.chat-read.${JSON.stringify([ownerId, threadId])}`;
 }
 
-export async function readChatReadCursor(ownerId: string, threadId: string) {
-  const native = desktopChatReadCursor(ownerId, threadId);
-  const value = native
-    ? await native
-    : JSON.parse(window.localStorage.getItem(chatReadStorageKey(ownerId, threadId)) ?? 'null');
+function savedCursor(value: unknown) {
   if (value === null) return null;
   const cursor = parseChatReadCursor(value);
   if (!cursor) throw new Error('The saved read state could not be read.');
   return cursor;
+}
+
+function shareChatReadCursor(threadId: string, cursor: ChatReadCursor) {
+  return api<{ cursor: unknown }>('/api/chat-read', {
+    method: 'PUT',
+    body: JSON.stringify({ threadId, cursor }),
+  });
+}
+
+export async function readChatReadCursor(ownerId: string, threadId: string) {
+  const native = desktopChatReadCursor(ownerId, threadId);
+  const [local, shared] = await Promise.all([
+    native
+      ? native
+      : JSON.parse(window.localStorage.getItem(chatReadStorageKey(ownerId, threadId)) ?? 'null'),
+    api<{ cursor: unknown }>(`/api/chat-read?${new URLSearchParams({ threadId })}`),
+  ]);
+  const here = savedCursor(local);
+  const there = savedCursor(shared.cursor);
+  if (!here) return there;
+  const merged = there ? mergeChatReadCursor(there, here) : here;
+  if (JSON.stringify(merged) !== JSON.stringify(there)) await shareChatReadCursor(threadId, merged);
+  return merged;
 }
 
 export async function writeChatReadCursor(
@@ -152,4 +172,5 @@ export async function writeChatReadCursor(
   const native = saveDesktopChatReadCursor(ownerId, threadId, value);
   if (native) await native;
   else window.localStorage.setItem(chatReadStorageKey(ownerId, threadId), JSON.stringify(value));
+  await shareChatReadCursor(threadId, value);
 }

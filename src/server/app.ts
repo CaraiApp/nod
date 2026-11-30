@@ -6,6 +6,7 @@ import {
   writtenAnswer,
   type AnswerChoice,
 } from '../shared/answer-choices.ts';
+import { chatReadCursorSchema } from '../shared/chat-read.ts';
 import { approvalContent, approvalTitle } from './action-presentation.ts';
 import Fastify, { type FastifyReply } from 'fastify';
 import multipart from '@fastify/multipart';
@@ -617,6 +618,34 @@ export async function createApp(dependencies: AppDependencies = {}) {
       messages: await messageViews(page.reverse()),
       hasMore: rows.rows.length > 60,
     } satisfies MessageHistoryPage;
+  });
+  app.get('/api/chat-read', async (request) => {
+    const { threadId } = z.object({ threadId: z.uuid() }).strict().parse(request.query);
+    const saved = await pool.query(
+      'SELECT chat_read AS cursor FROM threads WHERE id=$1 AND owner_id=$2',
+      [threadId, ownerId],
+    );
+    if (!saved.rowCount)
+      throw Object.assign(new Error('This conversation was not found.'), { statusCode: 404 });
+    return { cursor: saved.rows[0].cursor ?? null };
+  });
+  app.put('/api/chat-read', async (request) => {
+    const { threadId, cursor } = z
+      .object({ threadId: z.uuid(), cursor: chatReadCursorSchema })
+      .strict()
+      .parse(request.body);
+    const saved = await pool.query(
+      `UPDATE threads SET chat_read=CASE
+        WHEN chat_read IS NULL OR chat_read->>'createdAt' < $3::text THEN $4::jsonb
+        WHEN chat_read->>'createdAt' = $3::text THEN jsonb_build_object('createdAt',$3::text,'messageIds',
+          (SELECT jsonb_agg(DISTINCT seen.value) FROM jsonb_array_elements_text((chat_read->'messageIds') || ($4::jsonb->'messageIds')) seen(value)))
+        ELSE chat_read END
+      WHERE id=$1 AND owner_id=$2 RETURNING chat_read AS cursor`,
+      [threadId, ownerId, cursor.createdAt, JSON.stringify(cursor)],
+    );
+    if (!saved.rowCount)
+      throw Object.assign(new Error('This conversation was not found.'), { statusCode: 404 });
+    return { cursor: saved.rows[0].cursor };
   });
   app.post<{ Params: { id: string } }>('/api/messages/:id/reaction', async (request) => {
     const { reaction } = z
