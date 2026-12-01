@@ -12,9 +12,47 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  checks:
+    name: Types, build and core tests
+    if: vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: nod
+          POSTGRES_PASSWORD: nod-ci
+          POSTGRES_DB: nod_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd "pg_isready -h 127.0.0.1 -U nod -d nod_ci"
+          --health-interval 1s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      CI: 'true'
+      TEST_DATABASE_URL: postgresql://nod:nod-ci@127.0.0.1:5432/nod_ci
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install tooling and dependencies
+        uses: ./.github/actions/setup-node
+      - name: Check types
+        run: pnpm run typecheck
+      - name: Build the web app
+        run: pnpm exec vite build
+      - name: Run schedule and conversation tests
+        run: pnpm exec tsx --test tests/schedules.test.ts tests/thread.test.ts
   deploy:
     name: Update the self-hosted server
-    if: vars.DEPLOY_HOST != ''
+    needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

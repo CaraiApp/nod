@@ -164,7 +164,7 @@ The server must be a source checkout of your fork on its `main` branch.
 2. In your fork's Actions settings, save the contents of `~/.ssh/nod-deploy` as the secret `DEPLOY_SSH_KEY`. Then delete that private key file from the server.
 3. Add three Actions variables: `DEPLOY_HOST` with the server address, `DEPLOY_USER` with the SSH user, and `DEPLOY_KNOWN_HOSTS` with the output of `ssh-keyscan <server address>` checked against the server's own host keys.
 
-The workflow skips forks that have no `DEPLOY_HOST`. The key cannot open a shell or forward ports. The script refuses anything other than a commit on `origin/main` that is newer than the installed one, and it refuses a checkout with local changes.
+Before it contacts the server, the workflow checks types, builds the web app and runs the schedule and conversation tests on a GitHub-hosted runner. A failure there leaves the server on its current version. The workflow skips forks that have no `DEPLOY_HOST`. The key cannot open a shell or forward ports. The script refuses anything other than a commit on `origin/main` that is newer than the installed one, and it refuses a checkout with local changes.
 
 Before each update, the script runs `backup.sh` and keeps one backup in a `latest` folder inside `nod-backups`, next to the checkout. Nod stops while the backup is copied. If the backup fails, the script refuses the update and leaves the previous backup in place. This backup contains secrets and stays on the server, so copy it elsewhere to survive losing the server.
 
