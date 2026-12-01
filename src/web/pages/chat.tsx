@@ -1175,7 +1175,11 @@ export function Chat({
     )
       return;
     unreadPositioned.current = unreadVisit;
-    if (stickToBottom.current)
+    const start = unreadDivider.current;
+    if (unreadBoundary && start?.classList.contains('day-divider')) {
+      stickToBottom.current = false;
+      start.scrollIntoView({ block: 'start', behavior: 'instant' });
+    } else if (stickToBottom.current)
       bottom.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
     updateAway();
   }, [
