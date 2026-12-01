@@ -83,9 +83,7 @@ export function useChatUnread(ownerId: string, state: AppState | null) {
   useEffect(() => {
     const retry = () => setAttempt((value) => value + 1);
     const back = () => {
-      if (document.visibilityState !== 'visible') return;
-      setRead(null);
-      retry();
+      if (document.visibilityState === 'visible') retry();
     };
     window.addEventListener('focus', back);
     window.addEventListener('online', retry);

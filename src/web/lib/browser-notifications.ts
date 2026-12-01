@@ -218,7 +218,7 @@ export async function deliverBrowserNotification(
       window.focus();
       captureAnalytics('notification_opened', { kind: 'reply' });
       window.dispatchEvent(
-        new CustomEvent('nod:focus-message', { detail: { messageId: message.id } }),
+        new CustomEvent('nod:focus-message', { detail: { messageId: message.id, latest: true } }),
       );
     };
     return notification;

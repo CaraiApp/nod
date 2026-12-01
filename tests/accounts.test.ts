@@ -7001,6 +7001,17 @@ test('unread chat boundary crosses the badge cap and keeps equal-time visual rep
     else Reflect.deleteProperty(globalThis, 'window');
     dom.window.close();
   });
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+  let shared: unknown = null;
+  let online = true;
+  globalThis.fetch = async (_input, init) => {
+    if (!online) throw new TypeError('Synthetic network failure');
+    if (init?.method === 'PUT') return Response.json({ cursor: null });
+    return Response.json({ cursor: shared });
+  };
   await writeChatReadCursor('one', 'thread', cursor);
   assert.equal(await readChatReadCursor('two', 'thread'), null);
   assert.equal(await readChatReadCursor('one', 'reset'), null);
@@ -7009,6 +7020,15 @@ test('unread chat boundary crosses the badge cap and keeps equal-time visual rep
   assert.deepEqual(await readChatReadCursor('one', 'thread'), cursor);
   assert.deepEqual(await readChatReadCursor('two', 'thread'), latest);
   assert.deepEqual(await readChatReadCursor('one', 'reset'), latest);
+  shared = latest;
+  assert.deepEqual(await readChatReadCursor('one', 'thread'), latest);
+  online = false;
+  assert.deepEqual(await readChatReadCursor('one', 'thread'), cursor);
+  await assert.rejects(
+    readChatReadCursor('three', 'thread'),
+    /Synthetic network failure|connect|reach/i,
+  );
+  online = true;
   await assert.rejects(
     loadUnreadChatBoundary(
       initial,
@@ -7285,7 +7305,7 @@ test('browser notification delivery preserves owner consent, hides reply content
   );
   f.notifications.at(-1)!.onclick?.();
   assert.equal(f.focusCalls(), 1);
-  assert.deepEqual(targets, [{ messageId: message.id }]);
+  assert.deepEqual(targets, [{ messageId: message.id, latest: true }]);
   current = false;
   f.notifications.at(-1)!.onclick?.();
   assert.equal(f.focusCalls(), 1);

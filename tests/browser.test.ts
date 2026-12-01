@@ -7849,6 +7849,17 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
         };
         await pressRecord();
         await releaseRecord();
+        const tapped = microphone();
+        await act(async () => microphoneRequests.at(-1).resolve(tapped));
+        assert.equal(tapped.track.stopped, false);
+        assert.equal(document.querySelector('audio'), null);
+        await click('Stop and preview recording');
+        await settle(() => document.querySelector('audio'));
+        assert.equal(tapped.track.stopped, true);
+        await click('Discard recording');
+        await pressRecord();
+        await new Promise((resolve) => setTimeout(resolve, 450));
+        await releaseRecord();
         const releasedBeforePermission = microphone();
         await act(async () => microphoneRequests.at(-1).resolve(releasedBeforePermission));
         assert.equal(releasedBeforePermission.track.stopped, true);
@@ -7858,6 +7869,7 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
           const held = microphone();
           await act(async () => microphoneRequests.at(-1).resolve(held));
           assert.equal(held.track.stopped, false);
+          if (!keyboard) await new Promise((resolve) => setTimeout(resolve, 450));
           await releaseRecord(keyboard);
           await settle(() => document.querySelector('audio'));
           assert.equal(held.track.stopped, true);

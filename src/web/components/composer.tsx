@@ -156,6 +156,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const recordingPress = useRef<{
     phase: 'pending' | 'recording';
     source: 'pointer' | 'keyboard';
+    started: number;
   } | null>(null);
   const audioSend = useRef(false);
   const [error, setError] = useState('');
@@ -365,8 +366,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     setShowAudioSetup(false);
   }, [active]);
   useEffect(() => {
-    if (active && recorder.phase === 'recording') sendButton.current?.focus();
-  }, [active, recorder.phase]);
+    if (active && recorder.phase === 'recording' && !touch) sendButton.current?.focus();
+  }, [active, recorder.phase, touch]);
   useEffect(() => {
     if (
       !active ||
@@ -773,9 +774,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const hasRecording = recorder.phase !== 'idle';
   const lengthError = text.length > messageTextLimit ? messageTooLongError : '';
   const showStop = Boolean(onStop && !text.trim() && !attachments.length && !hasRecording);
-  function releaseRecording() {
+  function releaseRecording(tapped = false) {
     const press = recordingPress.current;
     recordingPress.current = null;
+    if (tapped) return;
     if (press?.phase === 'pending') recorder.discard();
     else if (press?.phase === 'recording') recorder.stop();
   }
@@ -789,7 +791,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       setShowAudioSetup(true);
       return;
     }
-    const press = source ? { phase: 'pending' as const, source } : null;
+    const press = source ? { phase: 'pending' as const, source, started: performance.now() } : null;
     recordingPress.current = press;
     await recorder.start();
     if (press && recordingPress.current === press)
@@ -802,7 +804,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   useEffect(() => {
     const release = () => releaseRecording();
     const pointer = () => {
-      if (recordingPress.current?.source === 'pointer') release();
+      const press = recordingPress.current;
+      if (press?.source === 'pointer') releaseRecording(performance.now() - press.started < 400);
     };
     const key = (event: KeyboardEvent) => {
       if (
@@ -893,7 +896,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     (hasRecording
       ? microphoneLabel
       : canRecord && !hasRecording
-        ? 'Press and hold to record\nRight-click for microphone settings'
+        ? 'Tap to record, or press and hold\nRight-click for microphone settings'
         : `${microphoneLabel}\nRight-click for microphone settings`);
   const sendLabel = sendingAudio
     ? 'Sending audio'

@@ -152,13 +152,20 @@ export async function readChatReadCursor(ownerId: string, threadId: string) {
     native
       ? native
       : JSON.parse(window.localStorage.getItem(chatReadStorageKey(ownerId, threadId)) ?? 'null'),
-    api<{ cursor: unknown }>(`/api/chat-read?${new URLSearchParams({ threadId })}`),
+    api<{ cursor: unknown }>(`/api/chat-read?${new URLSearchParams({ threadId })}`, {
+      signal: AbortSignal.timeout(4000),
+    }).catch((cause: unknown) => ({ failure: cause })),
   ]);
   const here = savedCursor(local);
+  if ('failure' in shared) {
+    if (here) return here;
+    throw shared.failure;
+  }
   const there = savedCursor(shared.cursor);
   if (!here) return there;
   const merged = there ? mergeChatReadCursor(there, here) : here;
-  if (JSON.stringify(merged) !== JSON.stringify(there)) await shareChatReadCursor(threadId, merged);
+  if (JSON.stringify(merged) !== JSON.stringify(there))
+    void shareChatReadCursor(threadId, merged).catch(() => {});
   return merged;
 }
 

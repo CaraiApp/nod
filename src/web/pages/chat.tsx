@@ -1319,7 +1319,21 @@ export function Chat({
   }, []);
   useEffect(() => {
     const focusMessage = (event: Event) => {
-      const detail = (event as CustomEvent<{ messageId?: unknown; taskId?: unknown }>).detail;
+      const detail = (
+        event as CustomEvent<{ messageId?: unknown; taskId?: unknown; latest?: unknown }>
+      ).detail;
+      if (detail?.latest) {
+        focusRequest.current++;
+        focusLoading.current = false;
+        setFocusTarget(null);
+        returnPosition.current = null;
+        setCanReturn(false);
+        unreadPositioned.current = currentUnreadVisit.current;
+        stickToBottom.current = true;
+        setAway(null);
+        bottom.current?.scrollIntoView({ block: 'end', behavior: 'instant' });
+        return;
+      }
       if (typeof detail?.messageId === 'string') {
         unreadPositioned.current = 'target';
         returnPosition.current = scrollPosition(scroll.current);

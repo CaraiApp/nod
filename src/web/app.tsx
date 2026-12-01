@@ -157,9 +157,9 @@ function Workspace({
   }, [notificationTarget, state]);
   useEffect(() => {
     const focusMessage = (event: Event) => {
-      const detail = (event as CustomEvent<{ messageId?: unknown }>).detail;
+      const detail = (event as CustomEvent<{ messageId?: unknown; latest?: unknown }>).detail;
       if (typeof detail?.messageId === 'string') {
-        if (!state) setPendingMessageFocus(detail.messageId);
+        if (!state && !detail.latest) setPendingMessageFocus(detail.messageId);
         navigate('/');
       }
     };
@@ -320,9 +320,9 @@ function BrowserNotificationWindow({
   useBrowserNotifications(ownerId, state);
   useEffect(() => {
     const focusMessage = (event: Event) => {
-      const detail = (event as CustomEvent<{ messageId?: unknown }>).detail;
+      const detail = (event as CustomEvent<{ messageId?: unknown; latest?: unknown }>).detail;
       if (typeof detail?.messageId === 'string') {
-        onFocusMessage(detail.messageId);
+        if (!detail.latest) onFocusMessage(detail.messageId);
         navigate('/');
       }
     };
