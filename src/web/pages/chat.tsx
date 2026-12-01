@@ -1175,11 +1175,9 @@ export function Chat({
     )
       return;
     unreadPositioned.current = unreadVisit;
-    if (unreadBoundary && unreadDivider.current) {
-      stickToBottom.current = false;
-      unreadDivider.current.scrollIntoView({ block: 'start', behavior: 'instant' });
-      updateAway();
-    }
+    if (stickToBottom.current)
+      bottom.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
+    updateAway();
   }, [
     unreadVisit,
     unreadBoundary,
