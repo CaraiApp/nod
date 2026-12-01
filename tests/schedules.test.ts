@@ -1937,6 +1937,9 @@ test(
             const [afterTurn] = await waiting(run.id).then((jobs) => jobs.slice(-1));
             assert.equal(afterTurn!.due.getTime(), clock.getTime() + 60_000);
             await finish(run.turnId, 'succeeded');
+            const [reported] = await runs(schedule.id);
+            assert.equal(reported!.status, 'failed');
+            assert.match(reported!.error ?? '', /connection service/);
             sourcePause = new Date(clock.getTime() + 20 * 60_000);
             clock = new Date(afterTurn!.due);
             await deliver([afterTurn as unknown as Job<Data>]);

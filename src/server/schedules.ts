@@ -42,6 +42,7 @@ import {
 const queue = 'scheduled-task';
 const catchUpDelayMs = 60_000;
 const skippedCountLimit = 100;
+const sourcesUnavailableErrorSql = `'The connection service for connected apps was unavailable, so this run could not read them. Nod runs it once more when the service is back.'`;
 const runTurn = `JOIN LATERAL (
   SELECT u.* FROM turns u WHERE u.owner_id=r.owner_id AND (u.id=r.turn_id OR u.session_id=r.turn_id)
     AND (u.id=r.turn_id OR NOT (u.status='succeeded' AND u.started_at IS NULL
@@ -873,7 +874,9 @@ export function createSchedules(dependencies: ScheduleDependencies) {
       await pool.query<RunRow>(
         `SELECT r.id,r.schedule_id AS "scheduleId",r.title,r.turn_id AS "turnId",
            r.scheduled_for AS "scheduledFor",r.time_zone AS "timeZone",r.created_at AS "createdAt",
-           u.status,u.error,r.observation,r.observed_at AS "observedAt",
+           CASE WHEN u.status='succeeded' AND r.catch_up ? 'queued' THEN 'failed' ELSE u.status END AS status,
+           CASE WHEN u.status='succeeded' AND r.catch_up ? 'queued' THEN ${sourcesUnavailableErrorSql} ELSE u.error END AS error,
+           r.observation,r.observed_at AS "observedAt",
            m.id AS "messageId",m.text AS "messageText",files.id AS "attachmentMessageId",
            to_char(r.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorAt"
          FROM schedule_runs r ${runTurn}

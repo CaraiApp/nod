@@ -145,7 +145,7 @@ A run that fails at the model or at your spending limit shows a notice headed wi
 
 ### Catch up after a connection outage
 
-A run of a recurring schedule can find the connection service for your connected apps unavailable. If that run did nothing in your apps and you didn't stop it, Nod starts one catch-up run about a minute after the service accepts requests again.
+A run of a recurring schedule can find the connection service for your connected apps unavailable. If that run did nothing in your apps and you didn't stop it, Nod starts one catch-up run about a minute after the service accepts requests again. In **History**, the run that could not read your apps shows as failed with that reason, even when it ended by posting a notice.
 
 The catch-up run uses the saved instruction and is told which run it replaces. It shows in **History** with the original due time. It isn't repeated: if the service fails again, Nod says so and waits for the next scheduled run.
 
