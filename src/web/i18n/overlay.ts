@@ -68,6 +68,10 @@ function translate(value: string): string | null {
   return null;
 }
 
+export function interfaceText(value: string) {
+  return (languageEnabled && translate(value)) || value;
+}
+
 function keepSpacing(original: string, translated: string) {
   const lead = /^\s*/.exec(original)?.[0] ?? '';
   const trail = /\s*$/.exec(original)?.[0] ?? '';

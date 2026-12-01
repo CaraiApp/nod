@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/overlay';
 import {
   forwardRef,
   useEffect,
@@ -183,7 +184,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     submit: () => {},
     upload: (_files: File[], _method: 'paste') => {},
   });
-  const placeholder = busy ? 'Send another message to Nod…' : 'Message Nod…';
+  const placeholder = interfaceText(busy ? 'Send another message to Nod…' : 'Message Nod…');
   const currentPlaceholder = useRef(placeholder);
   currentPlaceholder.current = placeholder;
   const extensions = useMemo(
