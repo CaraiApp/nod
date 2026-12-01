@@ -18,6 +18,10 @@ set -eu
   rm -rf "$backups/latest"
   mv "$backups/incoming" "$backups/latest"
   printf 'Backup kept: %s\n' "$backups/latest"
+  if command -v rclone >/dev/null 2>&1 && rclone listremotes | grep -qx 'nod-backup:'; then
+    rclone sync "$backups/latest" nod-backup:latest || { echo 'Deploy refused: the copy of the backup to the nod-backup remote failed.' >&2; exit 1; }
+    printf 'Backup copied to the nod-backup remote.\n'
+  fi
   git merge --quiet --ff-only "$revision"
   if [ "${1:-}" = --https ]; then
     docker compose --profile https up -d --build --wait --wait-timeout 300

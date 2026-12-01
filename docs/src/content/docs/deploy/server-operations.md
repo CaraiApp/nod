@@ -166,7 +166,9 @@ The server must be a source checkout of your fork on its `main` branch.
 
 Before it contacts the server, the workflow checks types, builds the web app and runs the schedule and conversation tests on a GitHub-hosted runner. A failure there leaves the server on its current version. The workflow skips forks that have no `DEPLOY_HOST`. The key cannot open a shell or forward ports. The script refuses anything other than a commit on `origin/main` that is newer than the installed one, and it refuses a checkout with local changes.
 
-Before each update, the script runs `backup.sh` and keeps one backup in a `latest` folder inside `nod-backups`, next to the checkout. Nod stops while the backup is copied. If the backup fails, the script refuses the update and leaves the previous backup in place. This backup contains secrets and stays on the server, so copy it elsewhere to survive losing the server.
+Before each update, the script runs `backup.sh` and keeps one backup in a `latest` folder inside `nod-backups`, next to the checkout. Nod stops while the backup is copied. If the backup fails, the script refuses the update and leaves the previous backup in place. This backup contains secrets and stays on the server.
+
+To keep a copy elsewhere, install [rclone](https://rclone.org/) on the server and configure a remote named `nod-backup` for the server's SSH user. Make it an rclone `crypt` remote over your storage, so the copy is encrypted before it leaves the server, and keep the crypt password somewhere other than the server: without it the copy cannot be read. When that remote exists, the script replaces its `latest` folder with the new backup after each backup, and refuses the update if the copy fails.
 
 A failed build leaves the running version in place. Database migrations run when the new version starts, so roll back by restoring the backup, not by deploying an older commit.
 
