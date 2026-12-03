@@ -581,21 +581,34 @@ export function Chat({
   const [foreground, setForeground] = useState(
     () => document.visibilityState === 'visible' && document.hasFocus(),
   );
+  const leftApp = useRef(false);
   useEffect(() => {
     const update = () => {
       const active = document.visibilityState === 'visible' && document.hasFocus();
+      if (document.visibilityState === 'hidden') leftApp.current = true;
+      else if (leftApp.current) {
+        leftApp.current = false;
+        if (chatVisible.current) openAtLatest();
+      }
       if (!active)
         preserveUnreadPosition.current =
           chatVisible.current && (!stickToBottom.current || Boolean(composer.current?.hasDraft()));
       setForeground(active);
     };
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted && chatVisible.current) openAtLatest();
+    };
     window.addEventListener('focus', update);
     window.addEventListener('blur', update);
+    window.addEventListener('pageshow', restored);
     document.addEventListener('visibilitychange', update);
+    if (chatVisible.current && !initialFocusMessageId) openAtLatest();
     return () => {
       window.removeEventListener('focus', update);
       window.removeEventListener('blur', update);
+      window.removeEventListener('pageshow', restored);
       document.removeEventListener('visibilitychange', update);
+      releaseLatest();
     };
   }, []);
   const retainedUnreadVisit = useRef<UnreadVisit | null>(null);
@@ -686,6 +699,8 @@ export function Chat({
   const focusRequest = useRef(0);
   const [canReturn, setCanReturn] = useState(false);
   const stickToBottom = useRef(true);
+  const latestUntil = useRef(0);
+  const latestFrame = useRef(0);
   const scrollSize = useRef({ content: 0, viewport: 0 });
   const latestScrollUpdate = useRef(updateAway);
   latestScrollUpdate.current = updateAway;
@@ -1181,6 +1196,7 @@ export function Chat({
     unreadPositioned.current = unreadVisit;
     const start = unreadDivider.current;
     if (unreadBoundary && start?.classList.contains('day-divider')) {
+      releaseLatest();
       stickToBottom.current = false;
       start.scrollIntoView({ block: 'start', behavior: 'instant' });
     } else if (stickToBottom.current)
@@ -1339,6 +1355,7 @@ export function Chat({
         return;
       }
       if (typeof detail?.messageId === 'string') {
+        releaseLatest();
         unreadPositioned.current = 'target';
         returnPosition.current = scrollPosition(scroll.current);
         cancelHistory();
@@ -2271,6 +2288,43 @@ export function Chat({
     returning.current = false;
     unreadPositioned.current = currentUnreadVisit.current;
   }
+  // Opening Nod, or coming back to it from another app or tab, shows the latest message.
+  // Late messages and layout changes are followed for a few seconds, until the person scrolls.
+  function openAtLatest() {
+    if (focusLoading.current || unreadPositioned.current === 'target') return;
+    focusRequest.current++;
+    setFocusTarget(null);
+    returnPosition.current = null;
+    setCanReturn(false);
+    preserveUnreadPosition.current = false;
+    returning.current = false;
+    stickToBottom.current = true;
+    setAway(null);
+    latestUntil.current = performance.now() + 8000;
+    cancelAnimationFrame(latestFrame.current);
+    const pin = () => {
+      if (
+        performance.now() > latestUntil.current ||
+        focusLoading.current ||
+        unreadPositioned.current === 'target'
+      )
+        return;
+      const element = scroll.current;
+      if (
+        element?.clientHeight &&
+        element.scrollHeight - element.scrollTop - element.clientHeight > 2
+      ) {
+        stickToBottom.current = true;
+        element.scrollTop = element.scrollHeight;
+      }
+      latestFrame.current = requestAnimationFrame(pin);
+    };
+    pin();
+  }
+  function releaseLatest() {
+    latestUntil.current = 0;
+    cancelAnimationFrame(latestFrame.current);
+  }
   function cancelFocusedMessage() {
     focusRequest.current++;
     focusLoading.current = false;
@@ -2445,7 +2499,11 @@ export function Chat({
             returning.current = false;
             updateAway();
           }}
-          onWheel={cancelReturn}
+          onWheel={() => {
+            releaseLatest();
+            cancelReturn();
+          }}
+          onTouchMove={releaseLatest}
           onTouchStart={cancelReturn}
           onPointerDown={cancelReturn}
           onKeyDown={cancelReturn}
