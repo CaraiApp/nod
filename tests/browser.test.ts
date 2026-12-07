@@ -7551,8 +7551,7 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
         await submit();
         assert.equal(sends.length, 3);
         assert.equal(requests.length, 4);
-        assert.equal(recorded.track.stopped, true);
-        assert.equal(stoppedRecordings.length, 1);
+        await settle(() => recorded.track.stopped && stoppedRecordings.length === 1);
         await act(async () => stoppedRecordings.shift()());
         delayStop = false;
         await settle(() => currentText === 'Keep this synthetic draft' && drafts.length === 1);
@@ -7582,7 +7581,7 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
         await act(async () => changeActive(false));
         const afterLeaving = microphone();
         await act(async () => microphoneRequests[4].resolve(afterLeaving));
-        assert.equal(afterLeaving.track.stopped, true);
+        await settle(() => afterLeaving.track.stopped);
         await act(async () => changeActive(true));
         assert.equal(recorders.length, 2);
         assert.ok(document.querySelector('[aria-label="Record an audio message"]'));
@@ -7591,7 +7590,7 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
         const beforeLeaving = microphone();
         await act(async () => microphoneRequests[5].resolve(beforeLeaving));
         await act(async () => changeActive(false));
-        assert.equal(beforeLeaving.track.stopped, true);
+        await settle(() => beforeLeaving.track.stopped);
         assert.equal(document.querySelector('audio'), null);
         const retained = created.at(-1);
         assert.equal(revoked.includes(retained.url), false);
@@ -7609,7 +7608,7 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
           const interrupted = microphone();
           await act(async () => microphoneRequests.at(-1).resolve(interrupted));
           await submit();
-          assert.equal(interrupted.track.stopped, true);
+          await settle(() => interrupted.track.stopped);
           assert.equal(stoppedRecordings.length, 1);
           if (outcome === 'discard') await click('Discard recording');
           else {
@@ -7633,7 +7632,7 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
         const nativeWave = microphone();
         await act(async () => microphoneRequests.at(-1).resolve(nativeWave));
         await click('Stop and preview recording');
-        assert.equal(nativeWave.track.stopped, true);
+        await settle(() => nativeWave.track.stopped);
         await settle(() => document.querySelector('audio') && !document.querySelector('[aria-label="Send audio message"]')?.disabled);
         await submit();
         assert.equal(sends.at(-1).recording.type, 'audio/wav');
@@ -7667,7 +7666,7 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
         await act(async () => microphoneRequests.at(-1).resolve(needsConversion));
         const beforeConversionSend = sends.length;
         await submit();
-        assert.equal(needsConversion.track.stopped, true);
+        await settle(() => needsConversion.track.stopped);
         await settle(() => document.querySelector('audio') && !document.querySelector('[aria-label="Send audio message"]').disabled);
         assert.equal(sends.length, beforeConversionSend);
         const unconverted = created.at(-1);
@@ -7694,7 +7693,7 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
         closed = true;
         const afterUnmount = microphone();
         await act(async () => microphoneRequests.at(-1).resolve(afterUnmount));
-        assert.equal(afterUnmount.track.stopped, true);
+        await settle(() => afterUnmount.track.stopped);
         assert.equal(recorders.length, 7);
         speechFormat = undefined;
         root = createRoot(document.getElementById('root'));
@@ -7714,7 +7713,7 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
         await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
         const lateDiscovery = microphone();
         await act(async () => microphoneRequests.at(-1).resolve(lateDiscovery));
-        assert.equal(lateDiscovery.track.stopped, true);
+        await settle(() => lateDiscovery.track.stopped);
         await settle(() => !document.querySelector('[role="menu"]'));
         await settle(() => document.activeElement === document.querySelector('[aria-label="Record an audio message"]'));
         await microphoneSettings(true);
@@ -7726,7 +7725,7 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
         ];
         const discovered = microphone();
         await act(async () => microphoneRequests.at(-1).resolve(discovered));
-        assert.equal(discovered.track.stopped, true);
+        await settle(() => discovered.track.stopped);
         assert.equal(recorders.length, 7);
         await settle(() => document.querySelector('[aria-label="USB microphone"]'));
         const namedMicrophones = microphones;
@@ -7783,7 +7782,7 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
         assert.equal(revoked.includes(priorClip), false);
         const replacementAfterLeaving = microphone();
         await act(async () => microphoneRequests.at(-1).resolve(replacementAfterLeaving));
-        assert.equal(replacementAfterLeaving.track.stopped, true);
+        await settle(() => replacementAfterLeaving.track.stopped);
         await act(async () => changeActive(true));
         await settle(() => document.querySelector('audio'));
         assert.equal(document.querySelector('audio').src, priorClip);
@@ -7812,7 +7811,7 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
         await click('Cancel recording');
         const cancelledChoice = microphone();
         await act(async () => microphoneRequests.at(-1).resolve(cancelledChoice));
-        assert.equal(cancelledChoice.track.stopped, true);
+        await settle(() => cancelledChoice.track.stopped);
         microphones = microphones.filter(device => device.deviceId !== 'usb');
         await act(async () => mediaDevices.dispatchEvent(new Event('devicechange')));
         assert.equal(localStorage.getItem('nod.microphone'), null);
@@ -7821,7 +7820,7 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
         await click('Cancel recording');
         const fallback = microphone();
         await act(async () => microphoneRequests.at(-1).resolve(fallback));
-        assert.equal(fallback.track.stopped, true);
+        await settle(() => fallback.track.stopped);
         await settle(() => document.activeElement === document.querySelector('[contenteditable]'));
         microphones.push({ kind: 'audioinput', deviceId: 'usb', label: 'USB microphone' });
         await microphoneSettings();
@@ -7835,7 +7834,7 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
         await click('Cancel recording');
         const racedFallback = microphone();
         await act(async () => microphoneRequests.at(-1).resolve(racedFallback));
-        assert.equal(racedFallback.track.stopped, true);
+        await settle(() => racedFallback.track.stopped);
         const beforeHoldSend = sends.length;
         const pressRecord = async (keyboard = false) => {
           await act(async () => document.querySelector('[aria-label="Record an audio message"]').dispatchEvent(keyboard
@@ -7855,14 +7854,14 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
         assert.equal(document.querySelector('audio'), null);
         await click('Stop and preview recording');
         await settle(() => document.querySelector('audio'));
-        assert.equal(tapped.track.stopped, true);
+        await settle(() => tapped.track.stopped);
         await click('Discard recording');
         await pressRecord();
         await new Promise((resolve) => setTimeout(resolve, 450));
         await releaseRecord();
         const releasedBeforePermission = microphone();
         await act(async () => microphoneRequests.at(-1).resolve(releasedBeforePermission));
-        assert.equal(releasedBeforePermission.track.stopped, true);
+        await settle(() => releasedBeforePermission.track.stopped);
         assert.equal(document.querySelector('audio'), null);
         for (const keyboard of [false, true]) {
           await pressRecord(keyboard);
@@ -7872,7 +7871,7 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
           if (!keyboard) await new Promise((resolve) => setTimeout(resolve, 450));
           await releaseRecord(keyboard);
           await settle(() => document.querySelector('audio'));
-          assert.equal(held.track.stopped, true);
+          await settle(() => held.track.stopped);
           assert.equal(sends.length, beforeHoldSend);
           if (!keyboard) {
             const count = microphoneRequests.length;
@@ -7905,7 +7904,7 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
           assert.equal(shortcutCapture.track.stopped, false);
           delayStop = true;
           await recordKey(modifiers);
-          assert.equal(shortcutCapture.track.stopped, true);
+          await settle(() => shortcutCapture.track.stopped);
           await recordKey(modifiers);
           assert.equal(microphoneRequests.length, before + 1);
           await act(async () => stoppedRecordings.at(-1)());
@@ -7980,7 +7979,7 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
         await act(async () => audioPreparations[2].resolve(Response.json({ transcription: true, transcriptionFormat: 'wav' })));
         await settle(() => sends.length === beforeHoldSend + 1);
         assert.equal(sends.at(-1).recording.type, 'audio/wav');
-        assert.equal(immediateCapture.track.stopped, true);
+        await settle(() => immediateCapture.track.stopped);
         await settle(() => !document.querySelector('audio'));
         for (const localState of ['failed', 'downloading']) {
           speechStatus = { transcription: true, local: { state: localState, progress: 60 } };
@@ -7991,7 +7990,7 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
           await click('Cancel recording');
           const cancelledProviderRecording = microphone();
           await act(async () => microphoneRequests.at(-1).resolve(cancelledProviderRecording));
-          assert.equal(cancelledProviderRecording.track.stopped, true);
+          await settle(() => cancelledProviderRecording.track.stopped);
           assert.equal(audioPreparations.length, 3);
         }
         speechStatus = { transcription: false, localInput: { state: 'not_downloaded' }, local: { state: 'not_downloaded' } };

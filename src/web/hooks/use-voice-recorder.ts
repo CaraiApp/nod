@@ -23,6 +23,7 @@ interface Capture {
 }
 
 const durationLimit = 5 * 60_000;
+const tail = 600;
 const byteLimit = 20 * 1024 * 1024;
 const microphonePreference = 'nod.microphone';
 
@@ -282,16 +283,20 @@ export function useVoiceRecorder(scope?: string, targetFormat?: 'wav', enabled =
   function stop() {
     const capture = active.current;
     if (!capture || phaseRef.current !== 'recording') return;
-    capture.duration = Math.min(performance.now() - capture.started, durationLimit);
+    capture.duration = Math.min(performance.now() - capture.started + tail, durationLimit);
     changePhase('finishing');
     setElapsed(capture.duration);
     setLevel(0);
-    try {
-      capture.recorder.stop();
-      closeInput(capture);
-    } catch {
-      fail('The recording could not be saved. Try recording it again.');
-    }
+    window.clearInterval(capture.timer);
+    window.setTimeout(() => {
+      if (active.current !== capture || capture.recorder.state === 'inactive') return;
+      try {
+        capture.recorder.stop();
+        closeInput(capture);
+      } catch {
+        fail('The recording could not be saved. Try recording it again.');
+      }
+    }, tail);
   }
 
   async function finish(format = currentFormat.current) {
