@@ -10,6 +10,7 @@ import { recordFeedbackError } from './lib/feedback-errors';
 import { startInterfaceTranslation } from './i18n/overlay';
 import { keepDownloadsInInstalledApp } from './lib/installed-downloads';
 import { reloadOnNewBuild } from './lib/fresh-build';
+import { fitAppToKeyboard } from './lib/keyboard-viewport';
 import './components/dialog.css';
 import './components/workspace-command.css';
 import './styles.css';
@@ -74,6 +75,7 @@ initializeTheme();
 startInterfaceTranslation();
 keepDownloadsInInstalledApp();
 reloadOnNewBuild();
+fitAppToKeyboard();
 initializeFocusVisibility();
 window.addEventListener('error', (event) =>
   recordFeedbackError('error', event.error ?? event.message),
