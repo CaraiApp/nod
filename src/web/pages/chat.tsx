@@ -1199,8 +1199,7 @@ export function Chat({
       releaseLatest();
       stickToBottom.current = false;
       start.scrollIntoView({ block: 'start', behavior: 'instant' });
-    } else if (stickToBottom.current)
-      bottom.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
+    } else if (stickToBottom.current) toLatest();
     updateAway();
   }, [
     unreadVisit,
@@ -1213,8 +1212,7 @@ export function Chat({
   ]);
   useLayoutEffect(() => {
     if (unreadPending && unreadPositioned.current !== unreadVisit) return;
-    if (stickToBottom.current && !window.getSelection()?.toString())
-      bottom.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
+    if (stickToBottom.current && !window.getSelection()?.toString()) toLatest();
     else updateAway();
     reportRead();
   }, [
@@ -1351,7 +1349,7 @@ export function Chat({
         unreadPositioned.current = currentUnreadVisit.current;
         stickToBottom.current = true;
         setAway(null);
-        bottom.current?.scrollIntoView({ block: 'end', behavior: 'instant' });
+        toLatest();
         return;
       }
       if (typeof detail?.messageId === 'string') {
@@ -1635,7 +1633,7 @@ export function Chat({
     setLoadingHistory(false);
     setSending(true);
     if (!directAnswer) setError('');
-    stickToBottom.current = true;
+    followLatest(2000);
     const seenMessageId = persistedMessages.findLast((item) => item.role === 'assistant')?.id;
     if (replyId) {
       const sends = activeReplySends.current.get(replyId) ?? new Set<{ retired: boolean }>();
@@ -2298,9 +2296,16 @@ export function Chat({
     setCanReturn(false);
     preserveUnreadPosition.current = false;
     returning.current = false;
-    stickToBottom.current = true;
     setAway(null);
-    latestUntil.current = performance.now() + 8000;
+    followLatest(8000);
+  }
+  function toLatest() {
+    const element = scroll.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }
+  function followLatest(duration: number) {
+    stickToBottom.current = true;
+    latestUntil.current = Math.max(latestUntil.current, performance.now() + duration);
     cancelAnimationFrame(latestFrame.current);
     const pin = () => {
       if (

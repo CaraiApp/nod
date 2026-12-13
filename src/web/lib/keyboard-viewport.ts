@@ -13,4 +13,5 @@ export function fitAppToKeyboard() {
   };
   viewport.addEventListener('resize', fit);
   viewport.addEventListener('scroll', fit);
+  window.addEventListener('scroll', fit, { passive: true });
 }
