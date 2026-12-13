@@ -952,6 +952,7 @@ export function Chat({
   const [canReturn, setCanReturn] = useState(false);
   const stickToBottom = useRef(true);
   const latestUntil = useRef(0);
+  const turnHold = useRef(false);
   const latestFrame = useRef(0);
   const scrollSize = useRef({ content: 0, viewport: 0 });
   const latestScrollUpdate = useRef(updateAway);
@@ -1421,7 +1422,7 @@ export function Chat({
     const element = scroll.current;
     historyAnchor.current = null;
     if (!anchor || !element || anchor.version !== historyVersion.current) return;
-    if (anchor.following || returning.current || stickToBottom.current)
+    if (anchor.following || returning.current || stickToBottom.current || holdingLatest())
       element.scrollTop = element.scrollHeight;
     else
       restoreScrollPosition(element, {
@@ -1479,7 +1480,8 @@ export function Chat({
   ]);
   useLayoutEffect(() => {
     if (unreadPending && unreadPositioned.current !== unreadVisit) return;
-    if (stickToBottom.current && !window.getSelection()?.toString()) toLatest();
+    if ((stickToBottom.current || holdingLatest()) && !window.getSelection()?.toString())
+      toLatest();
     else updateAway();
     reportRead();
   }, [
@@ -2592,14 +2594,18 @@ export function Chat({
     const element = scroll.current;
     if (element) element.scrollTop = element.scrollHeight;
   }
+  function holdingLatest() {
+    return performance.now() < latestUntil.current || (turnHold.current && working);
+  }
   function holdLatest(duration: number) {
+    turnHold.current = true;
     stickToBottom.current = true;
     latestUntil.current = Math.max(latestUntil.current, performance.now() + duration);
     toLatest();
   }
   function keepLatest(element: HTMLElement) {
     if (
-      performance.now() > latestUntil.current ||
+      !holdingLatest() ||
       focusLoading.current ||
       unreadPositioned.current === 'target' ||
       element.scrollHeight - element.scrollTop - element.clientHeight <= 2
@@ -2634,6 +2640,7 @@ export function Chat({
   }
   function releaseLatest() {
     latestUntil.current = 0;
+    turnHold.current = false;
     cancelAnimationFrame(latestFrame.current);
   }
   function cancelFocusedMessage() {
@@ -2672,16 +2679,19 @@ export function Chat({
     const element = scroll.current;
     if (!element || !visible || !element.clientHeight) return;
     if (unreadPending && unreadPositioned.current !== unreadVisit) return;
+    const resized =
+      scrollSize.current.content !== element.scrollHeight ||
+      scrollSize.current.viewport !== element.clientHeight;
     if (
-      stickToBottom.current &&
+      (stickToBottom.current || holdingLatest()) &&
       !returning.current &&
       !window.getSelection()?.toString() &&
-      (scrollSize.current.content !== element.scrollHeight ||
-        scrollSize.current.viewport !== element.clientHeight)
+      resized
     )
       element.scrollTop = element.scrollHeight;
     scrollSize.current = { content: element.scrollHeight, viewport: element.clientHeight };
     const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
+    if (!resized && distance > 24) releaseLatest();
     if (distance > 24 && returning.current) return;
     returning.current = false;
     stickToBottom.current = distance <= 24;
