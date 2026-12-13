@@ -1167,7 +1167,8 @@ export function Chat({
     const element = scroll.current;
     historyAnchor.current = null;
     if (!anchor || !element || anchor.version !== historyVersion.current) return;
-    if (anchor.following || returning.current) element.scrollTop = element.scrollHeight;
+    if (anchor.following || returning.current || stickToBottom.current)
+      element.scrollTop = element.scrollHeight;
     else
       restoreScrollPosition(element, {
         ...anchor.position,
@@ -1633,7 +1634,7 @@ export function Chat({
     setLoadingHistory(false);
     setSending(true);
     if (!directAnswer) setError('');
-    followLatest(2000);
+    followLatest(60_000);
     const seenMessageId = persistedMessages.findLast((item) => item.role === 'assistant')?.id;
     if (replyId) {
       const sends = activeReplySends.current.get(replyId) ?? new Set<{ retired: boolean }>();
@@ -2510,8 +2511,14 @@ export function Chat({
           }}
           onTouchMove={releaseLatest}
           onTouchStart={cancelReturn}
-          onPointerDown={cancelReturn}
-          onKeyDown={cancelReturn}
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) releaseLatest();
+            cancelReturn();
+          }}
+          onKeyDown={() => {
+            releaseLatest();
+            cancelReturn();
+          }}
         >
           <div className="conversation-column">
             {unreadError && (
