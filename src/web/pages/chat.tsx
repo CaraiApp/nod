@@ -1441,6 +1441,16 @@ export function Chat({
       return;
     }
     if (
+      unreadVisit &&
+      unreadPositioned.current !== unreadVisit &&
+      (working || sending || performance.now() < latestUntil.current)
+    ) {
+      unreadPositioned.current = unreadVisit;
+      if (stickToBottom.current) toLatest();
+      updateAway();
+      return;
+    }
+    if (
       !unreadVisit ||
       unreadPending ||
       unreadPositioned.current === unreadVisit ||
@@ -1464,6 +1474,8 @@ export function Chat({
     focusTarget,
     readUnavailable,
     foreground,
+    working,
+    sending,
   ]);
   useLayoutEffect(() => {
     if (unreadPending && unreadPositioned.current !== unreadVisit) return;
