@@ -9185,6 +9185,7 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
         Object.defineProperty(scroll, 'scrollHeight', { configurable: true, value: 200 });
         for (let attempt = 0; attempt < 30 && !oldHistory; attempt++)
           await act(async () => {
+            scroll.dispatchEvent(new dom.window.WheelEvent('wheel', { bubbles: true, deltaY: -100 }));
             scroll.scrollTop = 0;
             scroll.dispatchEvent(new Event('scroll', { bubbles: true }));
             await new Promise(resolve => setTimeout(resolve, 10));

@@ -1702,6 +1702,7 @@ export function Chat({
       scroll.current?.querySelectorAll<HTMLElement>('[data-message-id]') ?? [],
     ).find((element) => element.dataset.messageId === focusTarget.id);
     if (target) {
+      releaseLatest();
       stickToBottom.current = false;
       const version = focusRequest.current;
       const { taskId } = focusTarget;
@@ -2690,8 +2691,17 @@ export function Chat({
     )
       element.scrollTop = element.scrollHeight;
     scrollSize.current = { content: element.scrollHeight, viewport: element.clientHeight };
-    const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
-    if (!resized && distance > 24) releaseLatest();
+    let distance = element.scrollHeight - element.scrollTop - element.clientHeight;
+    if (
+      distance > 2 &&
+      holdingLatest() &&
+      !returning.current &&
+      !focusLoading.current &&
+      !window.getSelection()?.toString()
+    ) {
+      element.scrollTop = element.scrollHeight;
+      distance = element.scrollHeight - element.scrollTop - element.clientHeight;
+    }
     if (distance > 24 && returning.current) return;
     returning.current = false;
     stickToBottom.current = distance <= 24;
