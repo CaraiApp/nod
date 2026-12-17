@@ -127,6 +127,9 @@ jobs:
             sudo ln -sf "$chrome" /usr/bin/chromium
           fi
           sudo ln -s "$PWD" /app
+          if [[ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
           mkdir -p "$RUNNER_TEMP/integration-timings"
       - name: Fetch the pinned PostgreSQL build for host database tests
         if: steps.scope.outputs.integration == 'true'

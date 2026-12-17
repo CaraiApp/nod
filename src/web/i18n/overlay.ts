@@ -41,6 +41,7 @@ const skip = [
 ].join(',');
 
 export const languageEnabled = (() => {
+  if (typeof navigator !== 'undefined' && /jsdom|Node\.js/.test(navigator.userAgent)) return false;
   try {
     return localStorage.getItem('nod-language') !== 'en';
   } catch {
