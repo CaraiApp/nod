@@ -8,7 +8,7 @@ Este repositorio es un fork de [n8n-io/nod](https://github.com/n8n-io/nod). Las 
 
 El workflow **Deploy server** actualiza el servidor propio en cada push a `main`. Trabaja siempre en una rama y abre un pull request. No hagas merge ni push a `main` sin autorización explícita. Una versión desplegada no se deshace volviendo a un commit anterior: se restaura la copia de seguridad (ver [Server operations](docs/src/content/docs/deploy/server-operations.md)).
 
-El workflow **Sync upstream** trae las novedades de n8n-io/nod en una PR desde la rama `sincronizar/original`, cada semana o a mano. Nunca toca `main` por sí mismo.
+El workflow **Traer el Nod original** trae las novedades de n8n-io/nod en una PR desde la rama `sincronizar/original`, cada semana o a mano. Nunca toca `main` por sí mismo.
 
 ## Comprobaciones
 
