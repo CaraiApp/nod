@@ -116,9 +116,9 @@ fi
 
 git push --force --quiet origin "HEAD:refs/heads/$BRANCH"
 
-title="Traer el Nod original: $pending cambios"
+title="chore(sync): traer el Nod original ($pending cambios)"
 draft=false
-if [ "$state" = conflictos ]; then title="$title (con conflictos)"; draft=true; fi
+if [ "$state" = conflictos ]; then title="${title%)}, con conflictos)"; draft=true; fi
 jq -n --arg title "$title" --arg head "$BRANCH" --arg base "$BASE" --rawfile body "$REPORT" --argjson draft "$draft" \
   '{title:$title, head:$head, base:$base, body:$body, draft:$draft, maintainer_can_modify:true}' \
   | gh api "repos/$REPO/pulls" --input - --jq '.html_url'
