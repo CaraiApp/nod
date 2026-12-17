@@ -20,7 +20,7 @@ jobs:
     permissions:
       contents: write
       actions: read
-    if: github.ref == 'refs/heads/main'
+    if: github.repository == 'n8n-io/nod' && github.ref == 'refs/heads/main'
     runs-on: blacksmith-16vcpu-ubuntu-2404
     timeout-minutes: 30
     environment:

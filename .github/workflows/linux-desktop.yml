@@ -45,6 +45,7 @@ concurrency:
 jobs:
   build:
     name: Linux x64 Flatpak
+    if: github.repository == 'n8n-io/nod'
     runs-on: blacksmith-16vcpu-ubuntu-2404
     timeout-minutes: 90
     environment:
