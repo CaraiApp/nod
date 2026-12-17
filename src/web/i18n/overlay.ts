@@ -1,21 +1,39 @@
-import dictionary from './es.json';
+type Template = { regex: RegExp; order: number[]; target: string; weight: number };
 
-const strings = new Map<string, string>(Object.entries(dictionary.strings));
-const templates = Object.entries(dictionary.templates)
-  .map(([source, target]) => {
-    const order: number[] = [];
-    const pattern = source
-      .split(/(\{\d\})/)
-      .map((part) => {
-        const slot = /^\{(\d)\}$/.exec(part);
-        if (!slot) return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        order.push(Number(slot[1]));
-        return '(.+?)';
-      })
-      .join('');
-    return { regex: new RegExp(`^${pattern}$`), order, target, weight: source.length };
-  })
-  .sort((a, b) => b.weight - a.weight);
+let strings = new Map<string, string>();
+let templates: Template[] = [];
+let loaded = false;
+const listeners = new Set<() => void>();
+
+function load(dictionary: { strings: Record<string, string>; templates: Record<string, string> }) {
+  strings = new Map(Object.entries(dictionary.strings));
+  templates = Object.entries(dictionary.templates)
+    .map(([source, target]) => {
+      const order: number[] = [];
+      const pattern = source
+        .split(/(\{\d\})/)
+        .map((part) => {
+          const slot = /^\{(\d)\}$/.exec(part);
+          if (!slot) return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          order.push(Number(slot[1]));
+          return '(.+?)';
+        })
+        .join('');
+      return { regex: new RegExp(`^${pattern}$`), order, target, weight: source.length };
+    })
+    .sort((a, b) => b.weight - a.weight);
+  loaded = true;
+  for (const listener of listeners) listener();
+}
+
+export function subscribeTranslation(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function translationReady() {
+  return loaded;
+}
 
 const attributes = ['placeholder', 'title', 'aria-label', 'aria-description', 'alt'];
 const skip = [
@@ -122,9 +140,10 @@ function translateTree(root: Node) {
   }
 }
 
-export function startInterfaceTranslation() {
+export async function startInterfaceTranslation() {
   if (!languageEnabled) return;
   document.documentElement.lang = 'es';
+  load((await import('./es.json')).default);
   translateTree(document.body);
   new MutationObserver((records) => {
     for (const record of records) {

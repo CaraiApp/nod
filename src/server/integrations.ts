@@ -21,6 +21,7 @@ import {
   type IntegrationSession,
   type SentEmail,
 } from '../ports/integrations.ts';
+import { managedAddress, managedAddressError } from '../shared/managed-callback.ts';
 import { integrationMetadata, integrationServiceIds } from '../shared/integrations.ts';
 import { untrustedBlock } from '../shared/untrusted.ts';
 import {
@@ -965,6 +966,15 @@ export async function createIntegrations(pool: Pool, options: IntegrationOptions
     return rows[0];
   }
 
+  function signInCallback() {
+    const nonce = randomBytes(32).toString('base64url');
+    const hash = createHash('sha256').update(nonce).digest('hex');
+    const callbackUrl = new URL('/api/apps/callback', options.baseUrl);
+    callbackUrl.searchParams.set('state', nonce);
+    if (!managedAddress(callbackUrl)) throw new IntegrationError(managedAddressError, 422);
+    return { nonce, hash, callbackUrl };
+  }
+
   async function connect(
     slug: Slug,
     returnTo: ReturnTarget = 'apps',
@@ -972,6 +982,7 @@ export async function createIntegrations(pool: Pool, options: IntegrationOptions
     replacement?: ConnectionRow,
   ) {
     if (slug === retiredNotionMcp) throw new IntegrationError(retiredNotionMessage, 409);
+    const { nonce, hash, callbackUrl } = signInCallback();
     await requireService(slug);
     await pool.query(
       `DELETE FROM app_connections WHERE owner_id=$1 AND account_id IS NULL AND callback_expires<now()
@@ -990,10 +1001,6 @@ export async function createIntegrations(pool: Pool, options: IntegrationOptions
     );
     if (active.length >= 10)
       throw new IntegrationError('This service supports up to ten connected accounts.', 409);
-    const nonce = randomBytes(32).toString('base64url');
-    const hash = createHash('sha256').update(nonce).digest('hex');
-    const callbackUrl = new URL('/api/apps/callback', options.baseUrl);
-    callbackUrl.searchParams.set('state', nonce);
     const configurationId = provider.configurationId;
     track(slug, 'started');
     let session: IntegrationSession | undefined;
@@ -1154,6 +1161,7 @@ export async function createIntegrations(pool: Pool, options: IntegrationOptions
     turn?: TurnRef,
   ) {
     if (slug === retiredNotionMcp) throw new IntegrationError(retiredNotionMessage, 409);
+    const { nonce, hash, callbackUrl } = signInCallback();
     const row = await selectConnection(configuredOwner, slug, connectionId, true);
     if (protectedCallback(row))
       throw new IntegrationError(
@@ -1186,10 +1194,6 @@ export async function createIntegrations(pool: Pool, options: IntegrationOptions
         email = normalizedEmail(original.accountEmail ?? '');
     }
     if (!email) throw new IntegrationError(unverifiedAccount, 409);
-    const nonce = randomBytes(32).toString('base64url');
-    const hash = createHash('sha256').update(nonce).digest('hex');
-    const callbackUrl = new URL('/api/apps/callback', options.baseUrl);
-    callbackUrl.searchParams.set('state', nonce);
     const reserved = await pool.query<ConnectionRow>(
       `WITH previous AS (
          SELECT * FROM app_connections WHERE id=$1 AND owner_id=$2 AND provider_id=$3 AND account_id=$4 AND NOT revoked
@@ -1578,6 +1582,35 @@ export async function createIntegrations(pool: Pool, options: IntegrationOptions
   }
 
   const offeredActions = new Set<string>();
+  const advertisedSchemas = new Map<
+    string,
+    { schema: Record<string, unknown>; cachedAt: number }
+  >();
+  const maxCachedSchemas = 500;
+  const schemaTtlMs = 15 * 60 * 1000;
+  function hasFullToolSchema(schema: Record<string, unknown>) {
+    if (schema.hasFullSchema === false) return false;
+    const fields = schema.inputSchema ?? schema.input_schema ?? schema.parameters;
+    return Boolean(fields && typeof fields === 'object' && !Array.isArray(fields));
+  }
+  function rememberSchema(action: string, schema: Record<string, unknown>) {
+    if (!hasFullToolSchema(schema)) return;
+    advertisedSchemas.delete(action);
+    advertisedSchemas.set(action, { schema, cachedAt: Date.now() });
+    if (advertisedSchemas.size > maxCachedSchemas) {
+      const oldest = advertisedSchemas.keys().next().value;
+      if (oldest !== undefined) advertisedSchemas.delete(oldest);
+    }
+  }
+  function toolSchema(action: string): Record<string, unknown> | undefined {
+    const entry = advertisedSchemas.get(action);
+    if (!entry) return undefined;
+    if (Date.now() - entry.cachedAt > schemaTtlMs) {
+      advertisedSchemas.delete(action);
+      return undefined;
+    }
+    return entry.schema;
+  }
   async function assertOffered(ownerId: string, action: string, signal?: AbortSignal) {
     assertOwner(ownerId);
     if (offeredActions.has(action) || !provider.configured || provider.connectionBackoff?.())
@@ -1699,6 +1732,7 @@ export async function createIntegrations(pool: Pool, options: IntegrationOptions
         : undefined;
       known = observed ?? (await selectedConnection(ownerId, action, args));
       const connection = connectionAnalytics(known.slug);
+      let abortedBeforeDispatch = false;
       return await withServiceAnalytics(
         options.analytics,
         connection,
@@ -1714,7 +1748,14 @@ export async function createIntegrations(pool: Pool, options: IntegrationOptions
               throw Object.assign(new IntegrationError('The selected account changed.', 409), {
                 notRun: true,
               });
-            if (beforeDispatch) await beforeDispatch();
+            if (beforeDispatch) {
+              try {
+                await beforeDispatch();
+              } catch (error) {
+                abortedBeforeDispatch = true;
+                throw error;
+              }
+            }
             signal?.throwIfAborted();
             dispatched = true;
             return session.execute(action, providerArgs, row.account_id!, signal);
@@ -1722,6 +1763,9 @@ export async function createIntegrations(pool: Pool, options: IntegrationOptions
           return result;
         },
         signal,
+        undefined,
+        undefined,
+        () => !abortedBeforeDispatch,
       );
     } catch (error) {
       const failed =
@@ -1747,6 +1791,8 @@ export async function createIntegrations(pool: Pool, options: IntegrationOptions
     signal?: AbortSignal,
     expectedBinding?: string,
     work: 'read' | 'background' | 'action' = 'action',
+    discovery = false,
+    beforeDispatch?: () => Promise<void>,
   ) {
     assertOwner(ownerId);
     signal?.throwIfAborted();
@@ -1825,15 +1871,19 @@ export async function createIntegrations(pool: Pool, options: IntegrationOptions
         const services = knownServices(ownerRows);
         let tools: Record<string, unknown> = {};
         let suggestions: IntegrationSearch['suggestions'] = [];
+        const schemaLimit = discovery ? 20 : 3;
         let searched = false;
         let failed: unknown;
         const searchManagedRows = async (targetRows: ConnectionRow[]) => {
           const found = await withAccountSession(ownerId, targetRows, signal, async (session) => {
             signal?.throwIfAborted();
-            return session.search(query, signal);
+            return session.search(query, signal, schemaLimit);
           });
-          for (const action of Object.keys(found.tools as Record<string, unknown>))
+          for (const [action, schema] of Object.entries(found.tools as Record<string, unknown>)) {
             offeredActions.add(action);
+            if (schema && typeof schema === 'object')
+              rememberSchema(action, schema as Record<string, unknown>);
+          }
           const filteredTools = Object.fromEntries(
             Object.entries(found.tools as Record<string, unknown>).filter(([action]) => {
               const slug = matchingService(action, services);
@@ -1945,6 +1995,14 @@ export async function createIntegrations(pool: Pool, options: IntegrationOptions
         const exactMatch = exact.length === requested.size;
         const selected = exactMatch ? exact : catalog;
         const indexed = !exactMatch && selected.length > 6;
+        let spare = discovery ? 12_000 : 0;
+        const include = (index: number, definition: object) => {
+          if (index >= schemaLimit || spare <= 0) return false;
+          const size = JSON.stringify(definition).length;
+          if (size > spare) return false;
+          spare -= size;
+          return true;
+        };
         return {
           ...search,
           ...(!exactMatch && /^[A-Z][A-Z0-9_]+$/.test(query)
@@ -1956,7 +2014,11 @@ export async function createIntegrations(pool: Pool, options: IntegrationOptions
             Object.fromEntries(
               selected.map(([name, definition], index) => [
                 name,
-                !indexed || index < 3 || !definition || typeof definition !== 'object'
+                !indexed ||
+                index < 3 ||
+                !definition ||
+                typeof definition !== 'object' ||
+                include(index, definition)
                   ? definition
                   : {
                       description: (definition as { description?: unknown }).description,
@@ -1991,6 +2053,7 @@ export async function createIntegrations(pool: Pool, options: IntegrationOptions
       turn,
       signal,
       expectedBinding,
+      beforeDispatch,
     );
   }
 
@@ -3060,6 +3123,7 @@ export async function createIntegrations(pool: Pool, options: IntegrationOptions
     watchable,
     watchState,
     assertOffered,
+    toolSchema,
     execute: (async (ownerId, action, args, turn, ...rest) => {
       try {
         return await execute(ownerId, action, args, turn, ...rest);
