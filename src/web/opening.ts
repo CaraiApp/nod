@@ -200,7 +200,9 @@ async function start() {
       state.messages.length &&
       location.pathname === '/'
     ) {
-      const chat = preview(owner, state);
+      const chat = window.matchMedia('(pointer: coarse)').matches
+        ? undefined
+        : preview(owner, state);
       const loaded = chat && (await Promise.race([import('./lib/composer-editor'), timeout]));
       if (location.pathname === '/' && sessionStore.initialChat(owner) === state) {
         void import('./workspace').catch(() => {});
