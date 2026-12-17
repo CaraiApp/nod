@@ -1,0 +1,57 @@
+name: Traer el Nod original
+
+# Abre una PR con las novedades de n8n-io/nod en la rama sincronizar/original.
+# Nunca hace push a main: mergear la PR es lo que despliega en producción.
+on:
+  schedule:
+    - cron: '0 6 * * 1' # lunes a las 06:00 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Preparar la PR de sincronización
+    if: github.repository != 'n8n-io/nod'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      # SYNC_TOKEN (opcional): token con permisos de contents, pull requests y workflows.
+      # Hace falta cuando el original cambia ficheros de .github/workflows, que el token
+      # por defecto no puede tocar, y para que la PR lance los demás workflows.
+      GH_TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN || github.token }}
+      - name: Install tooling and dependencies
+        uses: ./.github/actions/setup-node
+      - name: Merge the original into sincronizar/original and open the PR
+        env:
+          REPORT: ${{ runner.temp }}/sync-report.md
+          I18N_CHECK: pnpm install --frozen-lockfile --silent && pnpm run --if-present i18n:check
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if scripts/fork/sync-upstream.sh; then status=0; else status=$?; fi
+          { echo '## Traer el Nod original'; echo; cat "$REPORT" 2>/dev/null || true; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            {
+              echo
+              echo '**No se pudo abrir la PR.** Si el error habla de `workflows`, crea el secreto `SYNC_TOKEN`'
+              echo '(token con permisos de contents, pull requests y workflows sobre este repo).'
+              echo 'Si habla de crear pull requests, activa en Settings > Actions > General la opción'
+              echo '"Allow GitHub Actions to create and approve pull requests", o usa `SYNC_TOKEN`.'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
