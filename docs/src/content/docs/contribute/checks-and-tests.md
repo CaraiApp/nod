@@ -33,6 +33,8 @@ pnpm exec tsx --test tests/approvals.test.ts
 
 App connector changes must pass `pnpm check:apps`. The required CI workflow always runs this command. See [Test the app](/contribute/apps/test/) for fixtures and separate provider acceptance.
 
+The Spanish interface translates English text on screen with `src/web/i18n/es.json`. Web changes that add or change text must pass `pnpm run i18n:check`. It reads `src/web` and lists, with file and line, every text, attribute and label with no entry in `strings` or `templates`, every entry whose Spanish equals the English, and every template whose `{n}` slots differ. Words that stay the same in Spanish, such as brand names, go in `unchanged`. The check reads only `src/web`, so text that the server sends to the app is not covered. `pnpm run check` includes it.
+
 Use these commands when needed to verify an application change. They are not a condition for opening every pull request.
 
 ```sh title="Terminal"

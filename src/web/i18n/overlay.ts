@@ -5,7 +5,10 @@ let templates: Template[] = [];
 let loaded = false;
 const listeners = new Set<() => void>();
 
-function load(dictionary: { strings: Record<string, string>; templates: Record<string, string> }) {
+export function loadTranslation(dictionary: {
+  strings: Record<string, string>;
+  templates: Record<string, string>;
+}) {
   strings = new Map(Object.entries(dictionary.strings));
   templates = Object.entries(dictionary.templates)
     .map(([source, target]) => {
@@ -71,7 +74,7 @@ export function interfaceLocale(locale: string) {
   return languageEnabled ? locale.replace(/^en-/, 'es-') : locale;
 }
 
-function translate(value: string): string | null {
+export function translate(value: string): string | null {
   const core = value.replace(/\s+/g, ' ').trim();
   if (!core || !/[A-Za-z]/.test(core)) return null;
   const direct = strings.get(core);
@@ -144,7 +147,7 @@ function translateTree(root: Node) {
 export async function startInterfaceTranslation() {
   if (!languageEnabled) return;
   document.documentElement.lang = 'es';
-  load((await import('./es.json')).default);
+  loadTranslation((await import('./es.json')).default);
   translateTree(document.body);
   new MutationObserver((records) => {
     for (const record of records) {
