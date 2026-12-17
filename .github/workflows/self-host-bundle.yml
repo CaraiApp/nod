@@ -49,6 +49,7 @@ concurrency:
 jobs:
   bundle:
     name: Validate and bundle Linux ${{ matrix.arch }}
+    if: github.repository == 'n8n-io/nod'
     strategy:
       fail-fast: false
       matrix:

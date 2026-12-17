@@ -38,7 +38,7 @@ concurrency:
 jobs:
   plan:
     name: Check release prerequisites
-    if: github.ref == 'refs/heads/main'
+    if: github.repository == 'n8n-io/nod' && github.ref == 'refs/heads/main'
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 60
     environment:
