@@ -74,7 +74,7 @@ export function interfaceLocale(locale: string) {
   return languageEnabled ? locale.replace(/^en-/, 'es-') : locale;
 }
 
-function translate(value: string): string | null {
+export function translate(value: string): string | null {
   const core = value.replace(/\s+/g, ' ').trim();
   if (!core || !/[A-Za-z]/.test(core)) return null;
   const direct = strings.get(core);

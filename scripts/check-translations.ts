@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
 import ts from 'typescript';
 import dictionary from '../src/web/i18n/es.json' with { type: 'json' };
-import { interfaceText, loadTranslation } from '../src/web/i18n/overlay.ts';
+import { loadTranslation, translate } from '../src/web/i18n/overlay.ts';
 
 const root = resolve(import.meta.dirname, '..');
 const webRoot = resolve(root, 'src/web');
@@ -117,7 +117,7 @@ function translated(text: string) {
   if (unchanged.has(text)) return true;
   const sample = text.replace(/\{(\d)\}/g, (_, index: string) => `${7 + Number(index)}`);
   if (!/[A-Za-z]/.test(sample.replace(/\d/g, ''))) return true;
-  return interfaceText(sample) !== sample;
+  return translate(sample) !== null;
 }
 
 function collect(file: string, source: ts.SourceFile) {
