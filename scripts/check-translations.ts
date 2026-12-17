@@ -2,11 +2,13 @@ import { readdir, readFile } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
 import ts from 'typescript';
 import dictionary from '../src/web/i18n/es.json' with { type: 'json' };
-import { interfaceText } from '../src/web/i18n/overlay.ts';
+import { interfaceText, loadTranslation } from '../src/web/i18n/overlay.ts';
 
 const root = resolve(import.meta.dirname, '..');
 const webRoot = resolve(root, 'src/web');
-const i18nRoot = resolve(webRoot, 'i18n');
+const skippedDirectories = new Set(['i18n', 'style-guide'].map((name) => resolve(webRoot, name)));
+
+loadTranslation(dictionary);
 
 const textAttributes = new Set(['placeholder', 'title', 'aria-label', 'aria-description', 'alt']);
 const textProperties = new Set([
@@ -46,7 +48,7 @@ async function sourceFiles(directory: string): Promise<string[]> {
   const nested = await Promise.all(
     entries.map((entry) => {
       const path = resolve(directory, entry.name);
-      if (entry.isDirectory()) return path === i18nRoot ? [] : sourceFiles(path);
+      if (entry.isDirectory()) return skippedDirectories.has(path) ? [] : sourceFiles(path);
       return /\.tsx?$/.test(entry.name) ? [path] : [];
     }),
   );
