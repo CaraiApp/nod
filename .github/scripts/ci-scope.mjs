@@ -133,7 +133,13 @@ export function selectChecks(paths, event = 'workflow_dispatch') {
       if (/^desktop\/runtime\/|^desktop\/test\/runtime-assets\.test\.mjs$/.test(path))
         enable('network');
       if (path === 'desktop/main/updates.mjs') enable('n8n');
-      if (path === 'desktop/scripts/check-browser-image.mjs') enable('images');
+      if (
+        path === 'desktop/licenses/speech.md' ||
+        /^desktop\/scripts\/(check-browser-image|engine-dependencies|speech-sources)\.mjs$/.test(
+          path,
+        )
+      )
+        enable('images');
       continue;
     }
     if (path.startsWith('deployment/n8n/')) {
@@ -284,6 +290,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       }
     }
     let { testMode, testFiles, ...scope } = selectChecks(paths, process.env.GITHUB_EVENT_NAME);
+    if (process.env.GITHUB_REPOSITORY && process.env.GITHUB_REPOSITORY !== 'n8n-io/nod') {
+      scope.macos = false;
+      scope.windows = false;
+    }
     if (['push', 'merge_group'].includes(process.env.GITHUB_EVENT_NAME)) {
       scope.integration = true;
       testMode = 'all';
