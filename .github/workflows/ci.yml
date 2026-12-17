@@ -268,7 +268,7 @@ jobs:
   macos:
     name: macOS native identity and updates (${{ matrix.arch }})
     needs: checks
-    if: github.repository == 'n8n-io/nod' && needs.checks.outputs.macos == 'true'
+    if: needs.checks.outputs.macos == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -308,7 +308,7 @@ jobs:
   windows:
     name: Windows setup and installer
     needs: checks
-    if: github.repository == 'n8n-io/nod' && needs.checks.outputs.windows == 'true'
+    if: needs.checks.outputs.windows == 'true'
     runs-on: windows-2025
     timeout-minutes: 35
     env:
