@@ -290,6 +290,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       }
     }
     let { testMode, testFiles, ...scope } = selectChecks(paths, process.env.GITHUB_EVENT_NAME);
+    if (process.env.GITHUB_REPOSITORY && process.env.GITHUB_REPOSITORY !== 'n8n-io/nod') {
+      scope.macos = false;
+      scope.windows = false;
+    }
     if (['push', 'merge_group'].includes(process.env.GITHUB_EVENT_NAME)) {
       scope.integration = true;
       testMode = 'all';
